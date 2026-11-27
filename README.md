@@ -38,3 +38,10 @@ Steps 5–7 accept `--modeles` and `--exclure 1789-1802` (edge-effect check). Ru
 ## Funding
 
 ERC Consolidator Grant 101043369 (ModERN). https://modern.huma-num.fr/
+
+## Fine-tuning setup
+
+`step1_finetune_bert.py` looks for `config.py`, `corpus_common.py` and `tei_cleaning_common.py` in the folder given by
+the `PIPELINE_CODE_DIR` environment variable. In this repository, that folder is `corpus_balancing/preparation_corpus/`:
+
+    PIPELINE_CODE_DIR=corpus_balancing/preparation_corpus python3 neighbourhoods_clusters/pipeline_principale/step1_finetune_bert.py
