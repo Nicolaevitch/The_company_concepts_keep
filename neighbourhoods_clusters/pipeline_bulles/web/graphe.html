@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Graphe des clusters</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+  :root{
+    --ink-950:#1b1912; --ink-900:#242017; --ink-800:#332c1f;
+    --parchment:#e9e2d0; --parchment-dim:#a89f8a;
+    --gold:#c9a24b; --gold-dim:#8a7538; --rule:#4a4331;
+    --font-display:'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;
+    --font-mono:'IBM Plex Mono','SFMono-Regular',Consolas,monospace;
+    --left-w:250px; --right-w:360px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;background:var(--ink-950);color:var(--parchment);font-family:var(--font-mono);overflow:hidden;}
+  #app{position:relative;width:100%;height:100%;}
+  canvas#cv{position:absolute;inset:0;width:100%;height:100%;cursor:grab;display:block;}
+  canvas#cv.hov{cursor:pointer;}
+
+  header{position:absolute;top:16px;left:calc(var(--left-w) + 40px);right:calc(var(--right-w) + 40px);z-index:14;display:flex;flex-direction:column;gap:7px;pointer-events:none;}
+  header > *{pointer-events:auto;}
+  h1{font-family:var(--font-display);font-weight:400;font-size:20px;margin:0;}
+  h1 i{color:var(--gold);}
+  .sub{font-size:10.5px;color:var(--parchment-dim);margin-top:4px;}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+  .lbl{font-size:10px;color:var(--parchment-dim);letter-spacing:.05em;text-transform:uppercase;}
+  .bar .lbl{min-width:96px;}
+  .btn{background:var(--ink-900);border:1px solid var(--rule);color:var(--parchment-dim);font-family:var(--font-mono);font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;padding:7px 11px;cursor:pointer;white-space:nowrap;}
+  .btn:hover{border-color:var(--gold-dim);color:var(--gold);}
+  .btn.sm{padding:4px 9px;font-size:9.5px;}
+  #settings{display:flex;flex-direction:column;gap:7px;}
+  #settings.hide{display:none;}
+  .seg{display:flex;flex-wrap:wrap;}
+  .seg button{background:var(--ink-900);border:1px solid var(--rule);color:var(--parchment-dim);font-family:var(--font-mono);font-size:10.5px;padding:6px 9px;cursor:pointer;white-space:nowrap;margin:0 -1px -1px 0;}
+  .seg button:hover{color:var(--parchment);}
+  .seg button.on{color:var(--gold);border-color:var(--gold-dim);background:var(--ink-800);position:relative;}
+  .seg button[disabled]{opacity:.3;cursor:default;}
+
+  #leftPanel{position:absolute;top:16px;left:20px;bottom:16px;z-index:15;width:var(--left-w);display:flex;flex-direction:column;background:var(--ink-900);border:1px solid var(--rule);}
+  #leftPanel .head{padding:12px;border-bottom:1px solid var(--rule);display:flex;flex-direction:column;gap:6px;}
+  #search{width:100%;background:var(--ink-950);border:1px solid var(--rule);color:var(--parchment);font-family:var(--font-mono);font-size:12.5px;padding:8px 10px;outline:none;}
+  #search:focus{border-color:var(--gold-dim);}
+  #list{flex:1;overflow-y:auto;}
+  .item{padding:6px 12px;cursor:pointer;border-bottom:1px solid rgba(74,67,49,.35);font-size:10.5px;color:var(--parchment-dim);}
+  .item:hover{background:var(--ink-800);}
+  .item.active{background:var(--ink-800);box-shadow:inset 3px 0 0 var(--gold);}
+  .item .w{font-family:var(--font-display);font-style:italic;font-size:13.5px;color:var(--parchment);}
+  .item .hubs{font-family:var(--font-display);font-style:italic;font-size:12.5px;color:var(--parchment);display:block;margin-top:2px;line-height:1.35;}
+  .sw{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle;}
+
+  #rightCol{position:absolute;top:16px;right:20px;bottom:16px;z-index:15;width:var(--right-w);display:flex;flex-direction:column;gap:5px;overflow-y:auto;pointer-events:none;}
+  #rightCol > *{pointer-events:auto;}
+  .card{background:var(--ink-900);border:1px solid var(--rule);flex-shrink:0;}
+  .card.hide{display:none;}
+  .card-head{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;cursor:pointer;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--parchment-dim);user-select:none;}
+  .card-head:hover{color:var(--gold);}
+  .card-head .chev{transition:transform .15s;}
+  .card.closed .chev{transform:rotate(-90deg);}
+  .card.closed .card-body{display:none;}
+  .card.closed .card-head{padding:3px 10px;font-size:9px;}
+  .card.closed{opacity:.88;}
+  .card-body{padding:8px 12px 12px;font-size:11.5px;line-height:1.55;border-top:1px solid var(--rule);}
+  .note{color:var(--parchment-dim);font-size:10.5px;line-height:1.5;margin:6px 0;}
+  .big{font-family:var(--font-display);font-style:italic;font-size:20px;color:var(--parchment);}
+  .row{display:flex;justify-content:space-between;gap:10px;color:var(--parchment-dim);}
+  .row b{color:var(--parchment);font-weight:400;text-align:right;}
+  h3{font-weight:400;font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--parchment-dim);margin:12px 0 4px;}
+  .zc{padding:7px 0;border-bottom:1px solid rgba(74,67,49,.45);}
+  .zc:last-child{border-bottom:none;}
+  .zc .t{font-size:10.5px;color:var(--parchment-dim);cursor:pointer;}
+  .zc .t:hover{color:var(--gold);}
+  .zc .h{font-family:var(--font-display);font-style:italic;font-size:13.5px;color:var(--gold);line-height:1.4;}
+  .zc .m{font-family:var(--font-display);font-style:italic;font-size:12.5px;color:var(--parchment-dim);line-height:1.4;}
+  .words{font-family:var(--font-display);font-style:italic;font-size:13px;color:var(--parchment-dim);line-height:1.6;}
+  .words .n{font-family:var(--font-mono);font-style:normal;font-size:9.5px;color:var(--parchment-dim);}
+  a.pl{color:var(--parchment);cursor:pointer;border-bottom:1px dotted var(--gold-dim);}
+  a.pl:hover{color:var(--gold);}
+  table.t{width:100%;border-collapse:collapse;font-size:11px;}
+  table.t th{font-weight:400;color:var(--parchment-dim);font-size:9.5px;text-transform:uppercase;letter-spacing:.03em;padding:4px 3px;border-bottom:1px solid var(--rule);text-align:right;}
+  table.t td{padding:3px;border-bottom:1px solid rgba(74,67,49,.35);color:var(--parchment-dim);text-align:right;}
+  table.t .l{text-align:left;}
+  table.t td.w{font-family:var(--font-display);font-style:italic;font-size:13px;}
+
+  #timeline{position:absolute;left:calc(var(--left-w) + 40px);right:calc(var(--right-w) + 40px);bottom:16px;z-index:14;display:flex;align-items:center;gap:14px;background:rgba(36,32,23,.94);border:1px solid var(--rule);padding:10px 16px;}
+  #timeline .btn{padding:7px 10px;min-width:38px;}
+  #timeline .tl{flex:1;min-width:0;padding:0 12px;}
+  #slider{width:100%;margin:0;accent-color:var(--gold);cursor:pointer;}
+  #ticks{display:flex;justify-content:space-between;font-size:9.5px;color:var(--parchment-dim);margin-top:3px;}
+  #ticks span{cursor:pointer;width:0;display:flex;justify-content:center;white-space:nowrap;}
+  #ticks span:hover{color:var(--parchment);}
+  #ticks span.on{color:var(--gold);}
+  #curP{font-family:var(--font-display);font-style:italic;font-size:21px;color:var(--parchment);min-width:104px;text-align:right;}
+  .evo svg{display:block;width:100%;height:auto;overflow:visible;}
+  .evo svg text{font-family:var(--font-mono);font-size:8.5px;fill:var(--parchment-dim);}
+  table.rk{border-collapse:separate;border-spacing:2px;font-size:10px;width:100%;table-layout:fixed;}
+  table.rk td{text-align:center;padding:1px 0;color:var(--parchment-dim);}
+  table.rk td.n{text-align:left;font-family:var(--font-display);font-style:italic;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:4px;width:84px;}
+  table.rk td.c{background:rgba(74,67,49,.25);}
+  table.rk td.c.h1{background:var(--gold);color:var(--ink-950);}
+  table.rk td.c.h2{background:var(--ink-800);color:var(--parchment);}
+  table.rk td.c.cur{outline:1px solid var(--parchment-dim);}
+  table.rk th{font-weight:400;font-size:8.5px;color:var(--parchment-dim);}
+  table.rk th.cur{color:var(--gold);}
+  table.rk th:first-child{width:84px;}
+
+  #msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:13;color:var(--parchment-dim);font-size:12px;text-align:center;pointer-events:none;max-width:440px;line-height:1.6;}
+  #tip{position:fixed;z-index:60;pointer-events:none;background:var(--ink-900);border:1px solid var(--gold-dim);padding:7px 9px;font-size:10.5px;color:var(--parchment-dim);max-width:300px;line-height:1.45;display:none;}
+  #tip .w{font-family:var(--font-display);font-style:italic;font-size:14px;color:var(--parchment);}
+  #tip .m{font-family:var(--font-display);font-style:italic;font-size:12px;}
+
+  @media (max-width:1000px){
+    html,body{overflow:auto;}
+    #app{height:auto;display:flex;flex-direction:column;gap:10px;padding:12px 16px;}
+    header,#leftPanel,#rightCol,#timeline{position:static;width:auto;}
+    #timeline{order:2;}
+    #leftPanel{max-height:240px;}
+    canvas#cv{position:relative;height:72vh;border:1px solid var(--rule);order:3;}
+    #rightCol{order:4;overflow:visible;}
+    #msg{position:static;transform:none;order:2;}
+  }
+  /* grand écran du graphe : seuls la carte, la barre du haut et le curseur restent */
+  body.gfull #leftPanel, body.gfull #rightCol{display:none;}
+  body.gfull header{left:20px;right:20px;}
+  body.gfull #timeline{left:20px;right:20px;}
+  .btn.on{color:var(--gold);border-color:var(--gold-dim);}
+
+  /* vue d'une bulle sur le siècle */
+  #bview{position:absolute;inset:0;z-index:40;background:var(--ink-950);display:flex;flex-direction:column;}
+  #bview.hide{display:none;}
+  .bv-top{display:flex;align-items:center;gap:16px;padding:14px 20px 10px;border-bottom:1px solid var(--rule);flex-wrap:wrap;}
+  .bv-title{flex:1;min-width:200px;display:flex;flex-direction:column;}
+  .bv-title .big{font-size:26px;color:var(--gold);}
+  .bv-main{flex:1;min-height:0;display:flex;}
+  #bvGraph{flex:1;min-width:0;position:relative;}
+  #bvSvg{position:absolute;inset:0;width:100%;height:100%;display:block;}
+  #bvSvg text{font-family:var(--font-display);font-style:italic;}
+  #bvSvg .ax{font-family:var(--font-mono);font-style:normal;font-size:9px;fill:var(--parchment-dim);}
+  #bvSvg .nd{cursor:default;}
+  #bvSvg .nd.cl{cursor:pointer;}
+  #bvSide{width:400px;flex-shrink:0;overflow-y:auto;border-left:1px solid var(--rule);padding:6px 16px 20px;font-size:11.5px;line-height:1.55;background:var(--ink-900);}
+  #bview.bfull #bvSide{display:none;}
+  .bv-tl{display:flex;align-items:center;gap:14px;border-top:1px solid var(--rule);padding:10px 20px;background:var(--ink-900);}
+  .bv-tl .tl{flex:1;min-width:0;padding:0 12px;}
+  #bvSlider{width:100%;margin:0;accent-color:var(--gold);cursor:pointer;}
+  #bvTicks{display:flex;justify-content:space-between;font-size:9.5px;color:var(--parchment-dim);margin-top:3px;}
+  #bvTicks span{cursor:pointer;width:0;display:flex;justify-content:center;white-space:nowrap;}
+  #bvTicks span.on{color:var(--gold);}
+  #bvCurP{font-family:var(--font-display);font-style:italic;font-size:21px;min-width:104px;text-align:right;}
+  .chips{display:flex;gap:3px;flex-wrap:wrap;}
+  .chip{font-size:9.5px;padding:3px 5px;min-width:34px;text-align:center;cursor:pointer;color:var(--ink-950);border:1px solid transparent;}
+  .chip.cur{border-color:var(--parchment);}
+  .chip small{display:block;font-size:8px;opacity:.75;}
+  .spark{margin-bottom:8px;}
+  .spark svg{display:block;width:100%;height:auto;overflow:visible;}
+  .spark svg text{font-family:var(--font-mono);font-size:8.5px;fill:var(--parchment-dim);}
+  table.pm{border-collapse:separate;border-spacing:2px 1px;width:100%;table-layout:fixed;font-size:9.5px;}
+  table.pm td{height:13px;padding:0;}
+  table.pm td.n{font-family:var(--font-display);font-style:italic;font-size:12px;color:var(--parchment-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:110px;padding-right:4px;}
+  table.pm td.v{background:rgba(74,67,49,.22);}
+  table.pm td.cur{outline:1px solid var(--parchment-dim);}
+  table.pm th{font-weight:400;font-size:8.5px;color:var(--parchment-dim);}
+  table.pm th.cur{color:var(--gold);}
+  table.pm th:first-child{width:110px;}
+  table.pm tr.hl td.n{color:var(--gold);}
+  @media (max-width:1000px){
+    #bview{position:fixed;overflow:auto;}
+    .bv-main{flex-direction:column;}
+    #bvGraph{height:70vh;flex:none;}
+    #bvSide{width:auto;border-left:none;border-top:1px solid var(--rule);}
+  }
+  select.selsrc{background:var(--ink-900);border:1px solid var(--gold-dim);color:var(--gold);font-family:var(--font-mono);font-size:11px;padding:5px 8px;outline:none;cursor:pointer;}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="cv"></canvas>
+  <header>
+    <div>
+      <h1>Clusters de <i>bulles</i></h1>
+      <div class="sub" id="sub">chargement…</div>
+    </div>
+    <div class="bar"><select id="selSrc" class="selsrc" title="modèle"></select><button class="btn sm" id="btnSet">Réglages ▸</button><button class="btn sm" id="btnAll">Tout voir</button><button class="btn sm" id="btnFull" title="masquer les panneaux (touche G)">⛶ Grand écran</button><a class="btn sm nav" href="resultats.html" style="text-decoration:none">Résultats</a><a class="btn sm nav" href="macro.html" style="text-decoration:none">Vue macro</a><a class="btn sm nav" href="index.html" style="text-decoration:none">Accueil</a></div>
+    <div id="settings" class="hide">
+      <div class="bar"><span class="lbl">Membres reliés</span><div class="seg" id="segM"></div></div>
+      <div class="bar"><span class="lbl">Temps de Markov</span><div class="seg" id="segT"></div></div>
+      <div class="bar"><span class="lbl">Lien entre décennies</span><div class="seg" id="segR"></div></div>
+    </div>
+  </header>
+
+  <div id="leftPanel">
+    <div class="head">
+      <div class="lbl">Chercher une bulle ou un cluster</div>
+      <input id="search" type="search" placeholder="mot (citoyen) ou n° (19, 42)" autocomplete="off">
+    </div>
+    <div id="list"></div>
+  </div>
+
+  <div id="rightCol">
+    <div class="card closed" id="cReg"><div class="card-head">Réglage <span class="chev">▾</span></div><div class="card-body"></div></div>
+    <div class="card hide" id="cBul"><div class="card-head">Bulle <span class="chev">▾</span></div><div class="card-body"></div></div>
+    <div class="card hide" id="cEvo"><div class="card-head">Évolution du cluster <span class="chev">▾</span></div><div class="card-body evo"></div></div>
+    <div class="card closed" id="cHf"><div class="card-head">Hubs fréquents du réglage <span class="chev">▾</span></div><div class="card-body"></div></div>
+    <div class="card" id="cZone"><div class="card-head">Clusters de la zone visible <span class="chev">▾</span></div><div class="card-body"></div></div>
+    <div class="card closed" id="cAide"><div class="card-head">Explications <span class="chev">▾</span></div><div class="card-body">
+      <p class="note">Chaque point est une bulle : un mot central et ses plus proches voisins. Le marcheur d'Infomap va d'une bulle à l'un de ses mots, puis de ce mot à une autre bulle qui le contient. Les clusters sont les groupes de bulles où il reste piégé.</p>
+      <p class="note">Membres reliés : nombre de plus proches voisins par lesquels une bulle est reliée aux autres (plus petit = moins de recouvrement, clusters plus fins). Temps de Markov : plus petit, le marcheur regarde moins loin, et les clusters sont plus petits.</p>
+      <p class="note">Lien entre décennies r. « Aucun » : chaque décennie est découpée seule, et les numéros de clusters ne se correspondent pas d'une décennie à l'autre. Au-dessus de 0, les décennies sont empilées et le marcheur peut, à chaque pas, passer à la même bulle de la décennie voisine avec la probabilité r : numéros et couleurs des clusters sont alors communs à tout le siècle.</p>
+      <p class="note">Centralité d'une bulle : probabilité qu'un pas du marcheur parti d'elle arrive sur une autre bulle de son cluster. Les hubs sont les bulles les plus centrales ; elles sont dessinées plus grosses et nommées en premier. Mots caractéristiques : les mots présents dans le plus de bulles du cluster.</p>
+      <p class="note">Évolution d'un cluster (décennies reliées, étape 14). Ses bulles changent peu ; son évolution se lit dans son vocabulaire (l'ensemble des mots de ses bulles : renouvellement d'une décennie à l'autre, mots qui entrent et qui sortent, avec le nombre de bulles du cluster qui les contiennent), dans le rang de ses hubs, dans sa cohésion (centralité moyenne de ses bulles) et dans ses clusters voisins (part de ses liens vers chacun).</p>
+      <p class="note">Curseur. Avec des décennies reliées, chaque bulle garde sa place : en changeant de décennie, seules les bulles qui changent de cluster se déplacent. Sans lien entre décennies, chaque décennie a son propre dessin. Flèches gauche et droite du clavier : décennie précédente ou suivante.</p>
+      <p class="note">Molette : zoomer (en zoomant, les noms des bulles apparaissent et la carte « Clusters de la zone visible » se met à jour). Clic sur une bulle : sa fiche et ses voisins. Double clic : la vue de la bulle sur le siècle. Clic dans un cluster : son évolution.</p>
+      <p class="note">Fiche d'une bulle. Ses mesures propres (étape 1) : densité (part des voisins de chaque membre qui sont aussi dans la bulle), stabilité de ses voisins (nombre moyen de décennies où ils sont dans la bulle, sur 10), renouvellement (1 − Jaccard avec N−1) et son écart z au renouvellement de tous les mots. Ses 50 voisins sont colorés par classe de stabilité : stable (dans la bulle les 10 décennies), proche (7 à 9), neutre (4 à 6), instable (1 à 3).</p>
+      <p class="note">Hubs fréquents : nombre de décennies où une bulle est parmi les 3 plus centrales d'un cluster d'au moins 10 bulles (dans un petit cluster, toutes les bulles seraient des hubs).</p>
+    </div></div>
+  </div>
+
+  <div id="timeline">
+    <button class="btn" id="play" title="faire défiler les décennies">▶</button>
+    <div class="tl"><input type="range" id="slider" min="0" max="9" step="1" value="0"><div id="ticks"></div></div>
+    <div id="curP"></div>
+  </div>
+  <div id="msg"></div>
+
+  <div id="bview" class="hide">
+    <div class="bv-top">
+      <button class="btn" id="bvBack">← Retour au graphe</button>
+      <div class="bv-title"><span class="big" id="bvWord"></span><span class="sub" id="bvSub"></span></div>
+      <button class="btn sm" id="bvFull" title="masquer le panneau (touche G)">⛶ Grand écran</button>
+    </div>
+    <div class="bv-main">
+      <div id="bvGraph"><svg id="bvSvg"></svg></div>
+      <div id="bvSide"></div>
+    </div>
+    <div class="bv-tl">
+      <button class="btn" id="bvPlay" title="faire défiler les décennies">▶</button>
+      <div class="tl"><input type="range" id="bvSlider" min="0" max="9" step="1" value="0"><div id="bvTicks"></div></div>
+      <div id="bvCurP"></div>
+    </div>
+  </div>
+  <div id="tip"></div>
+</div>
+
+<script>
+const Q = new URLSearchParams(location.search);
+const BASE = (Q.get('base') || '.').replace(/\/$/, '') + '/';
+const PAL = ['#c9a24b','#4f8fd6','#5fae6a','#e5883a','#b07cc6','#d1605e','#4fb3b3','#a3965c','#7d9be0','#c47aa0','#8fbf5a','#d4b483','#5f9e8f','#c9785a'];
+const GREY = '#6b6249';
+let IDX = null, MOTS = [], MI = new Map();
+const cache = new Map();
+const st = {m: null, t: null, r: 0, p: null, sel: -1, fc: 0, D: null, reg: null};
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1, T = d3.zoomIdentity, K0 = 1;
+const fmt = d3.format(',');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const tip = d3.select('#tip');
+function msg(t){ d3.select('#msg').html(t || ''); }
+document.querySelectorAll('.card').forEach(c => {          // état replié/ouvert retenu d'une visite à l'autre
+  try { const v = localStorage.getItem('cb_' + c.id); if (v != null) c.classList.toggle('closed', v === '1'); } catch (e) {}
+  c.querySelector('.card-head').onclick = () => { c.classList.toggle('closed');
+    try { localStorage.setItem('cb_' + c.id, c.classList.contains('closed') ? '1' : '0'); } catch (e) {} };
+});
+
+// ---- modèle choisi (data/sources.json) : chaque modèle a ses propres données, jamais mélangées
+let SRC = null, SRCS = [], DATA = 'data/';
+async function loadSources(){
+  try { const r = await fetch(BASE + 'data/sources.json'); SRCS = r.ok ? await r.json() : []; } catch (e) { SRCS = []; }
+  const s = SRCS.find(x => x.id === Q.get('src')) || SRCS[0];
+  if (s) { SRC = s.id; DATA = 'data/' + s.id + '/'; }
+  const sel = document.getElementById('selSrc');
+  if (sel) {
+    sel.innerHTML = SRCS.map(x => `<option value="${x.id}" ${x.id === SRC ? 'selected' : ''}>${x.libelle}</option>`).join('');
+    sel.onchange = () => { const u = new URLSearchParams(location.search); u.set('src', sel.value); ['c', 'mot'].forEach(k => u.delete(k)); location.search = u.toString(); };
+  }
+}
+async function getJSON(u){ const r = await fetch(BASE + DATA + u); if (!r.ok) throw new Error(u + ' : ' + r.status); return r.json(); }
+
+// ---------------------------------------------------------------- données
+function colorOf(c){ return c.n <= 1 ? GREY : PAL[(c.id - 1) % PAL.length]; }
+
+function parse(d){                 // une décennie, sans positions
+  const n = d.b.length;
+  const B = d.b.map((r, i) => ({i, w: r[0], c: r[1], cent: r[2], rank: r[3], hf: r[4] || 0}));
+  const C = new Map();
+  d.cl.forEach(r => C.set(r.id, {id: r.id, n: r.n, cent: r.cent, nm: r.nm, mots: r.mots, lin: r.lin, mem: []}));
+  B.forEach(b => { if (!C.has(b.c)) C.set(b.c, {id: b.c, n: 0, cent: 0, nm: 0, mots: [], mem: []}); C.get(b.c).mem.push(b.i); });
+  C.forEach(c => { c.mem.sort((a, b) => B[a].rank - B[b].rank); c.n = c.mem.length; c.col = colorOf(c); });
+  const cmax = d3.max(B, b => b.cent) || 1;
+  B.forEach(b => b.r = 1.8 + 4.2 * Math.sqrt(b.cent / cmax));
+  const byWord = new Map(B.map(b => [b.w, b.i]));
+  let big = 0, c3 = 0, single = 0; C.forEach(c => { big = Math.max(big, c.n); if (c.n >= 3) c3++; if (c.n === 1) single++; });
+  return {raw: d, p: d.period, B, C, byWord, stats: {n, nc: C.size, c3, single, big}};
+}
+
+function placeClusters(nodes, links){   // nodes : {id, R} ; links : {source, target, w}
+  const wl = d3.max(links, l => l.w) || 1, rnd = d3.randomLcg(42);
+  nodes.forEach(x => { x.x = (rnd() - .5) * 800; x.y = (rnd() - .5) * 800; });
+  const s = d3.forceSimulation(nodes).randomSource(rnd)
+    .force('link', d3.forceLink(links).id(x => x.id).distance(l => l.source.R + l.target.R + 25)
+      .strength(l => 0.05 + 0.6 * Math.sqrt(l.w / wl)))
+    .force('charge', d3.forceManyBody().strength(x => -30 - x.R * 1.5))
+    .force('collide', d3.forceCollide(x => x.R + 8).iterations(2))
+    .force('x', d3.forceX(0).strength(0.03)).force('y', d3.forceY(0).strength(0.03)).stop();
+  for (let i = 0; i < 320; i++) s.tick();
+}
+function placeBubbles(nodes, links, centre){   // nodes : {x, y, r, c} ; centre(c) -> {x, y, R}
+  const rnd = d3.randomLcg(7);
+  nodes.forEach(b => { const c = centre(b.c), a = rnd() * 6.283, r = Math.sqrt(rnd()) * c.R * 0.8;
+    b.x = c.x + r * Math.cos(a); b.y = c.y + r * Math.sin(a); });
+  const s = d3.forceSimulation(nodes).randomSource(rnd)
+    .force('link', d3.forceLink(links).distance(6).strength(0.06))
+    .force('x', d3.forceX(b => centre(b.c).x).strength(0.12)).force('y', d3.forceY(b => centre(b.c).y).strength(0.12))
+    .force('collide', d3.forceCollide(b => b.r + 1.2).iterations(2)).stop();
+  for (let i = 0; i < 160; i++) s.tick();
+}
+function finalize(D){              // disques = enveloppe réelle des bulles ; index spatial
+  D.C.forEach(c => {
+    const xs = c.mem.map(i => D.B[i]);
+    c.x = d3.mean(xs, b => b.x); c.y = d3.mean(xs, b => b.y);
+    c.R = (d3.max(xs, b => Math.hypot(b.x - c.x, b.y - c.y) + b.r) || 4) + 4;
+  });
+  D.qt = d3.quadtree(D.B, b => b.x, b => b.y);
+}
+function ccLinks(cc, has){
+  const agg = new Map();
+  cc.forEach(([a, b, w]) => { if (!has(a) || !has(b) || a === b) return; const k = Math.min(a, b) + '-' + Math.max(a, b); agg.set(k, (agg.get(k) || 0) + w); });
+  return [...agg].map(([k, w]) => { const [a, b] = k.split('-').map(Number); return {source: a, target: b, w}; });
+}
+function intraLinks(D, same){
+  const L = [];
+  D.raw.v.forEach((vs, i) => vs.forEach(([j]) => { if (j > i && same(i, j)) L.push({source: i, target: j}); }));
+  return L;
+}
+
+function layoutSingle(D){          // décennies découpées seules : un dessin par décennie
+  const cn = [...D.C.values()].map(c => ({id: c.id, R: 7 * Math.sqrt(c.n) + 5}));
+  const byId = new Map(cn.map(x => [x.id, x]));
+  placeClusters(cn, ccLinks(D.raw.cc, id => byId.has(id)));
+  placeBubbles(D.B, intraLinks(D, (i, j) => D.B[i].c === D.B[j].c), c => byId.get(c));
+  finalize(D);
+}
+
+function layoutGlobal(Ds){         // décennies reliées : un seul dessin pour le siècle
+  const CL = new Map();
+  Ds.forEach(D => D.C.forEach(c => { const o = CL.get(c.id) || {id: c.id, n: 0}; o.n = Math.max(o.n, c.n); CL.set(c.id, o); }));
+  CL.forEach(o => o.R = 7 * Math.sqrt(o.n) + 5);
+  placeClusters([...CL.values()], ccLinks(Ds.flatMap(D => D.raw.cc), id => CL.has(id)));
+  // chaque bulle a une place fixe dans son cluster le plus fréquent
+  const freq = new Map(), rmax = new Map();
+  Ds.forEach(D => D.B.forEach(b => { const f = freq.get(b.w) || new Map(); f.set(b.c, (f.get(b.c) || 0) + 1); freq.set(b.w, f); rmax.set(b.w, Math.max(rmax.get(b.w) || 0, b.r)); }));
+  const main = new Map([...freq].map(([w, f]) => [w, [...f].sort((a, b) => b[1] - a[1])[0][0]]));
+  const ref = Ds[Math.floor(Ds.length / 2)];
+  const words = [...freq.keys()];
+  const nodes = words.map(w => ({w, c: main.get(w), r: rmax.get(w)}));
+  const idxOf = new Map(words.map((w, k) => [w, k]));
+  const links = intraLinks(ref, (i, j) => main.get(ref.B[i].w) === main.get(ref.B[j].w))
+    .map(l => ({source: idxOf.get(ref.B[l.source].w), target: idxOf.get(ref.B[l.target].w)}));
+  placeBubbles(nodes, links, c => CL.get(c));
+  const off = new Map(nodes.map(x => { const c = CL.get(x.c); return [x.w, [x.x - c.x, x.y - c.y]]; }));
+  Ds.forEach(D => {
+    D.B.forEach(b => {
+      const c = CL.get(b.c); let [ox, oy] = off.get(b.w) || [0, 0];
+      if (b.c !== main.get(b.w)) { const L = Math.hypot(ox, oy), lim = 0.8 * c.R; if (L > lim) { ox *= lim / L; oy *= lim / L; } }
+      b.x = c.x + ox; b.y = c.y + oy;
+    });
+    finalize(D);
+  });
+}
+
+const findReg = (m, t, r) => IDX.reglages.find(x => x.m === m && x.t === t && x.r === r);
+async function load(reg, p){
+  if (reg.r > 0) {
+    if (!reg.Ds) {
+      msg('chargement des 10 décennies et calcul du dessin…'); await new Promise(r => setTimeout(r, 20));
+      const arr = (await Promise.all(IDX.periods.map(q => getJSON(`${reg.nom}/${q}.json`)))).map(parse);
+      layoutGlobal(arr);
+      reg.Ds = new Map(arr.map(D => [D.p, D]));
+      reg.evo = await getJSON(`${reg.nom}/evolution.json`).catch(() => null);
+      msg();
+    }
+    return reg.Ds.get(p);
+  }
+  const key = reg.nom + '/' + p;
+  if (!cache.has(key)) {
+    msg('calcul du dessin…'); await new Promise(r => setTimeout(r, 20));
+    const D = parse(await getJSON(`${reg.nom}/${p}.json`)); layoutSingle(D); cache.set(key, D); msg();
+  }
+  return cache.get(key);
+}
+
+// ---------------------------------------------------------------- zoom
+function viewBox(){            // zone du canevas non couverte par les panneaux
+  const wide = W > 1000;
+  const top = document.getElementById('settings').classList.contains('hide') ? 100 : 190;
+  if (document.body.classList.contains('gfull')) return {x0: 20, x1: W - 20, y0: top, y1: H - 90};
+  return wide ? {x0: 290, x1: W - 400, y0: top, y1: H - 100} : {x0: 10, x1: W - 10, y0: 10, y1: H - 10};
+}
+function fitTransform(x0, y0, x1, y1){
+  const v = viewBox(), s = Math.min((v.x1 - v.x0) / (x1 - x0), (v.y1 - v.y0) / (y1 - y0));
+  return d3.zoomIdentity.translate((v.x0 + v.x1) / 2 - s * (x0 + x1) / 2, (v.y0 + v.y1) / 2 - s * (y0 + y1) / 2).scale(s);
+}
+function fitAll(anim){
+  const C = [...st.D.C.values()];
+  const t = fitTransform(d3.min(C, c => c.x - c.R), d3.min(C, c => c.y - c.R), d3.max(C, c => c.x + c.R), d3.max(C, c => c.y + c.R));
+  K0 = t.k; zoom.scaleExtent([K0 * 0.5, K0 * 30]);
+  (anim ? d3.select(cv).transition().duration(600) : d3.select(cv)).call(zoom.transform, t);
+}
+function zoomToCircle(x, y, r){
+  d3.select(cv).transition().duration(650).call(zoom.transform, fitTransform(x - r * 1.15, y - r * 1.15, x + r * 1.15, y + r * 1.15));
+}
+const zoom = d3.zoom().scaleExtent([0.02, 60]).on('zoom', e => { T = e.transform; draw(); schedZone(); });
+d3.select(cv).call(zoom).on('dblclick.zoom', null);
+
+function resize(){
+  DPR = window.devicePixelRatio || 1;
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  if (st.D) { draw(); schedZone(); }
+  if (typeof bv !== 'undefined' && bv.open && bv.U) renderBV(false);
+}
+
+// ---------------------------------------------------------------- dessin
+function draw(){
+  const D = st.D; if (!D) return;
+  const z = T.k / K0;                       // 1 = tout voir
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#1b1912'; ctx.fillRect(0, 0, W, H);
+  const sx = x => T.applyX(x), sy = y => T.applyY(y);
+  const vis = b => { const X = sx(b.x), Y = sy(b.y); return X > -40 && X < W + 40 && Y > -40 && Y < H + 40; };
+  const sel = st.sel >= 0 ? D.B[st.sel] : null;
+  const selN = new Set(sel ? D.raw.v[sel.i].map(x => x[0]) : []);
+  const inF = id => !st.filt || st.filt.has(id);          // filtre par numéro de cluster
+
+  D.C.forEach(c => {                        // disques des clusters
+    if (c.n < 2) return;
+    const X = sx(c.x), Y = sy(c.y), R = c.R * T.k;
+    if (X + R < 0 || X - R > W || Y + R < 0 || Y - R > H) return;
+    const f = c.id === st.fc;
+    ctx.globalAlpha = inF(c.id) ? 1 : 0.2;
+    ctx.beginPath(); ctx.arc(X, Y, R, 0, 6.2832);
+    ctx.fillStyle = c.col + (f ? '26' : (z > 2.5 ? '0d' : '17')); ctx.fill();
+    ctx.strokeStyle = f ? '#e9e2d0' : c.col + '55'; ctx.lineWidth = f ? 2 : 1; ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
+  if (z >= 4 || sel) {                      // liens vers les bulles les plus proches
+    ctx.lineWidth = 0.7;
+    const drawn = sel ? [sel] : D.B.filter(vis);
+    drawn.forEach(b => D.raw.v[b.i].forEach(([j]) => {
+      const o = D.B[j];
+      ctx.strokeStyle = sel ? 'rgba(233,226,208,.75)' : (o.c === b.c ? D.C.get(b.c).col + '40' : 'rgba(168,159,138,.18)');
+      ctx.beginPath(); ctx.moveTo(sx(b.x), sy(b.y)); ctx.lineTo(sx(o.x), sy(o.y)); ctx.stroke();
+    }));
+  }
+  const rf = Math.min(T.k, K0 * Math.sqrt(Math.max(z, 0.3)));   // les points grossissent moins vite que le zoom
+  const rad = b => Math.max(1.3, b.r * rf);
+  D.B.forEach(b => {                        // bulles
+    if (!vis(b)) return;
+    const c = D.C.get(b.c);
+    ctx.globalAlpha = (sel && b !== sel && !selN.has(b.i) ? 0.25 : 1) * (inF(b.c) ? 1 : 0.1);
+    ctx.beginPath(); ctx.arc(sx(b.x), sy(b.y), rad(b), 0, 6.2832);
+    ctx.fillStyle = c.col; ctx.fill();
+    if (b === sel) { ctx.lineWidth = 2; ctx.strokeStyle = '#e9e2d0'; ctx.stroke(); }
+  });
+  ctx.globalAlpha = 1;
+
+  const boxes = [];                         // étiquettes, sans chevauchement
+  const free = (x, y, w, h) => { for (const q of boxes) if (x < q[0] + q[2] && x + w > q[0] && y < q[1] + q[3] && y + h > q[1]) return false; boxes.push([x, y, w, h]); return true; };
+  ctx.textBaseline = 'middle';
+  const label = (txt, X, Y, size, color, center) => {
+    ctx.font = `italic ${size}px 'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif`;
+    const w = ctx.measureText(txt).width, x = center ? X - w / 2 : X;
+    if (boxes.length > 600 || !free(x - 2, Y - size / 2 - 1, w + 4, size + 2)) return false;
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(27,25,18,.92)'; ctx.strokeText(txt, x, Y);
+    ctx.fillStyle = color; ctx.fillText(txt, x, Y); return true;
+  };
+  if (sel) label(MOTS[sel.w], sx(sel.x) + 8, sy(sel.y), 16, '#e9e2d0');
+  if (z < 2.2) {                            // vue d'ensemble : nom des clusters (leurs 2 premiers hubs)
+    [...D.C.values()].filter(c => (c.n >= 3 || (st.filt && st.filt.has(c.id))) && inF(c.id)).sort((a, b) => (b.id === st.fc) - (a.id === st.fc) || b.n - a.n).forEach(c => {
+      const R = c.R * T.k; if (R < 9 && c.id !== st.fc) return;
+      const size = Math.max(10, Math.min(16, 8 + Math.sqrt(R) * 0.8));
+      label(c.mem.slice(0, 2).map(i => MOTS[D.B[i].w]).join(' · '), sx(c.x), sy(c.y), size, '#e9e2d0', true);
+    });
+  } else {                                  // zoom : nom des bulles visibles, hubs d'abord
+    if (sel) selN.forEach(j => { const b = D.B[j]; label(MOTS[b.w], sx(b.x) + 6, sy(b.y), 12.5, '#e9e2d0'); });
+    D.B.filter(b => vis(b) && inF(b.c)).sort((a, b) => a.rank - b.rank || b.cent - a.cent).forEach(b => {
+      const hub = b.rank <= 3;
+      label(MOTS[b.w], sx(b.x) + rad(b) + 3, sy(b.y), hub ? 14 : (z >= 5 ? 11.5 : 10.5), hub ? D.C.get(b.c).col : '#c8bfa8');
+    });
+    D.C.forEach(c => {                      // numéro du cluster au bord du disque
+      if ((c.n < 3 && !(st.filt && st.filt.has(c.id))) || !inF(c.id)) return; const R = c.R * T.k, X = sx(c.x), Y = sy(c.y) - R - 8;
+      if (X > 0 && X < W && Y > 0 && Y < H) { ctx.font = "10px 'IBM Plex Mono',monospace"; ctx.fillStyle = c.col; ctx.textAlign = 'center'; ctx.fillText('#' + c.id, X, Y); ctx.textAlign = 'left'; }
+    });
+  }
+}
+
+// transition animée entre deux décennies reliées : seules les bulles qui changent de cluster bougent
+let animTimer = null;
+function animateFrom(prev, D){
+  if (animTimer) { animTimer.stop(); animTimer = null; }
+  const to = D.B.map(b => [b.tx ?? b.x, b.ty ?? b.y]);
+  D.B.forEach((b, k) => { b.tx = to[k][0]; b.ty = to[k][1]; });
+  D.C.forEach(c => { c.tx = c.tx ?? c.x; c.ty = c.ty ?? c.y; c.tR = c.tR ?? c.R; });
+  const from = D.B.map(b => { const j = prev.byWord.get(b.w); const o = j != null ? prev.B[j] : b; return [o.x, o.y]; });
+  const cf = new Map();
+  D.C.forEach(c => { const o = prev.C.get(c.id); cf.set(c.id, o ? [o.x, o.y, o.R] : [c.tx, c.ty, c.tR]); });
+  const set = e => {
+    D.B.forEach((b, k) => { b.x = from[k][0] + (b.tx - from[k][0]) * e; b.y = from[k][1] + (b.ty - from[k][1]) * e; });
+    D.C.forEach(c => { const a = cf.get(c.id); c.x = a[0] + (c.tx - a[0]) * e; c.y = a[1] + (c.ty - a[1]) * e; c.R = a[2] + (c.tR - a[2]) * e; });
+  };
+  animTimer = d3.timer(el => {
+    const t = Math.min(1, el / 750);
+    set(d3.easeCubicInOut(t)); draw();
+    if (t >= 1) { animTimer.stop(); animTimer = null; D.qt = d3.quadtree(D.B, b => b.x, b => b.y); }
+  });
+}
+
+// ---------------------------------------------------------------- panneaux
+let zt;
+function schedZone(){ clearTimeout(zt); zt = setTimeout(renderZone, 120); }
+function renderZone(){
+  const D = st.D; if (!D) return;
+  const v = viewBox();
+  const x0 = T.invertX(v.x0), x1 = T.invertX(v.x1), y0 = T.invertY(v.y0), y1 = T.invertY(v.y1);
+  const cnt = new Map();
+  D.B.forEach(b => { if (b.x >= x0 && b.x <= x1 && b.y >= y0 && b.y <= y1) cnt.set(b.c, (cnt.get(b.c) || 0) + 1); });
+  const ids = [...cnt.keys()].filter(id => D.C.get(id).n >= 2).sort((a, b) => cnt.get(b) - cnt.get(a) || D.C.get(b).n - D.C.get(a).n);
+  const tot = d3.sum([...cnt.values()]);
+  const body = d3.select('#cZone .card-body');
+  body.html(`<p class="note">${fmt(tot)} bulles visibles, dans ${cnt.size} clusters${ids.length > 12 ? ' (les 12 plus présents)' : ''}</p>` +
+    ids.slice(0, 12).map(id => { const c = D.C.get(id);
+      return `<div class="zc"><div class="t" data-c="${id}"><span class="sw" style="background:${c.col}"></span>#${id} · ${cnt.get(id)} / ${c.n} bulles</div>
+        <div class="h">${c.mem.slice(0, 6).map(i => esc(MOTS[D.B[i].w])).join(', ')}</div>
+        <div class="m">${c.mots.slice(0, 8).map(x => esc(MOTS[x[0]])).join(', ')}</div>${linHTML(c)}</div>`; }).join(''));
+  body.selectAll('[data-c]').on('click', function(){ focusCluster(+this.dataset.c, true); });
+}
+
+function linHTML(c){            // cluster suivi sur le siècle (étape 12)
+  if (!c.lin) return '';
+  const mx = d3.max(c.lin.tailles) || 1, nd = c.lin.tailles.filter(x => x > 0).length;
+  const bars = c.lin.tailles.map((x, k) => `<span title="${IDX.periods[k]} : ${x} bulles" style="display:inline-block;width:9px;margin-right:2px;vertical-align:bottom;height:${x ? 2 + 16 * x / mx : 1}px;background:${IDX.periods[k] === st.p ? 'var(--parchment)' : (x ? c.col : 'var(--rule)')}"></span>`).join('');
+  return `<div class="note" style="margin:5px 0 2px">sur le siècle : ${nd} décennie${nd > 1 ? 's' : ''} · hubs récurrents : <span style="font-family:var(--font-display);font-style:italic;font-size:12.5px;color:var(--parchment)">${c.lin.hubs.slice(0, 6).map(x => esc(MOTS[x[0]]) + ' (' + x[1] + ')').join(', ')}</span></div><div>${bars}</div>`;
+}
+
+function renderHf(){
+  const reg = st.reg, D = st.D;
+  const body = d3.select('#cHf .card-body');
+  body.html(`<p class="note">Nombre de décennies (sur 10) où la bulle est parmi les 3 plus centrales d'un cluster d'au moins 10 bulles.</p>
+    <div class="words">${(reg.hubs_frequents || []).slice(0, 40).map(([w, n]) => D.byWord.has(w) ? `<a class="pl" data-i="${D.byWord.get(w)}">${esc(MOTS[w])}</a> <span class="n">${n}</span>` : `${esc(MOTS[w])} <span class="n">${n}</span>`).join(', ')}</div>`);
+  body.selectAll('[data-i]').on('click', function(){ selectBubble(+this.dataset.i, true); });
+}
+
+function renderReg(){
+  const s = st.D.stats;
+  d3.select('#cReg .card-body').html(`
+    <div class="row">bulles<b>${fmt(s.n)}</b></div>
+    <div class="row">clusters<b>${fmt(s.nc)}</b></div>
+    <div class="row">dont 3 bulles ou plus<b>${fmt(s.c3)}</b></div>
+    <div class="row">bulles seules<b>${fmt(s.single)}</b></div>
+    <div class="row">plus gros cluster<b>${fmt(s.big)} bulles (${(100 * s.big / s.n).toFixed(0)} %)</b></div>`);
+}
+
+function clusterQuery(q){                // "19", "#19", "19, 42 7" : numéros de clusters
+  if (!/^#?\d+([\s,;]+#?\d*)*$/.test(q)) return null;
+  return q.split(/[\s,;]+/).map(x => x.replace('#', '')).filter(Boolean);
+}
+function renderList(){
+  const D = st.D, q = d3.select('#search').property('value').trim().toLowerCase(), L = d3.select('#list');
+  L.html('');
+  const cq = q ? clusterQuery(q) : null;
+  if (cq) {                                // filtre par numéro : les autres clusters sont estompés sur la carte
+    const last = cq[cq.length - 1], typing = !/[\s,;]$/.test(q);
+    const ids = new Set(cq.map(Number).filter(id => D.C.has(id)));       // carte : les numéros exacts
+    const sugg = typing ? [...D.C.keys()].filter(id => String(id).startsWith(last) && String(id) !== last).sort((a, b) => a - b).slice(0, 30) : [];
+    const absent = cq.map(Number).filter(id => !D.C.has(id));
+    st.filt = ids.size ? ids : null;
+    L.append('div').attr('class', 'item').style('cursor', 'default').html(ids.size
+      ? `${ids.size} cluster${ids.size > 1 ? 's' : ''} affiché${ids.size > 1 ? 's' : ''}, les autres estompés · Entrée : cadrer${absent.length ? `<br>absent en ${st.p} : ${absent.map(x => '#' + x).join(', ')}` : ''}`
+      : `aucun cluster n° ${cq.join(', ')} en ${st.p}`);
+    [...ids].map(id => D.C.get(id)).sort((a, b) => a.id - b.id).forEach(c =>
+      L.append('div').attr('class', 'item' + (c.id === st.fc ? ' active' : ''))
+        .html(`<span class="sw" style="background:${c.col}"></span>#${c.id} · ${c.n} bulle${c.n > 1 ? 's' : ''}<span class="hubs">${c.mem.slice(0, 4).map(i => esc(MOTS[D.B[i].w])).join(', ')}</span>`)
+        .on('click', () => focusCluster(c.id, true)));
+    if (sugg.length) {
+      L.append('div').attr('class', 'item').style('cursor', 'default').text(`autres numéros commençant par ${last} :`);
+      sugg.map(id => D.C.get(id)).forEach(c =>
+        L.append('div').attr('class', 'item').style('opacity', .75)
+          .html(`<span class="sw" style="background:${c.col}"></span>#${c.id} · ${c.n} bulle${c.n > 1 ? 's' : ''}<span class="hubs">${c.mem.slice(0, 3).map(i => esc(MOTS[D.B[i].w])).join(', ')}</span>`)
+          .on('click', () => { const inp = d3.select('#search'); inp.property('value', q.replace(/#?\d*$/, '') + c.id); renderList(); focusCluster(c.id, true); }));
+    }
+    draw();
+    return;
+  }
+  if (st.filt) { st.filt = null; draw(); }
+  if (q) {
+    const r = D.B.filter(b => MOTS[b.w].toLowerCase().startsWith(q)).concat(D.B.filter(b => !MOTS[b.w].toLowerCase().startsWith(q) && MOTS[b.w].toLowerCase().includes(q))).slice(0, 80);
+    if (!r.length) L.html('<div class="item">aucune bulle (ce mot n\'est peut-être pas un mot central)</div>');
+    r.forEach(b => L.append('div').attr('class', 'item' + (b.i === st.sel ? ' active' : ''))
+      .html(`<span class="w">${esc(MOTS[b.w])}</span> &nbsp;<span class="sw" style="background:${D.C.get(b.c).col}"></span>#${b.c}`)
+      .on('click', () => selectBubble(b.i, true)));
+    return;
+  }
+  [...D.C.values()].filter(c => c.n >= 2).sort((a, b) => b.n - a.n).slice(0, 400).forEach(c =>
+    L.append('div').attr('class', 'item' + (c.id === st.fc ? ' active' : ''))
+      .html(`<span class="sw" style="background:${c.col}"></span>#${c.id} · ${c.n} bulles<span class="hubs">${c.mem.slice(0, 4).map(i => esc(MOTS[D.B[i].w])).join(', ')}</span>`)
+      .on('click', () => focusCluster(c.id, true)));
+}
+
+// mesures de la bulle elle-même (étape 1) et ses 50 voisins colorés par classe de stabilité
+const CLS_COL = ['#c9a24b', '#5fae6a', '#7d9be0', '#d1605e'];
+let BULLES = null; const MEMB = new Map();
+async function loadBulles(){ if (!BULLES) BULLES = await getJSON('bulles.json').catch(() => ({})); return BULLES; }
+async function loadMembres(p){ if (!MEMB.has(p)) MEMB.set(p, await getJSON(`membres/${p}.json`).catch(() => ({}))); return MEMB.get(p); }
+function bubbleMetrics(b){
+  const x = BULLES && BULLES[MOTS[b.w]]; if (!x) return '';
+  const k = IDX.periods.indexOf(st.p), pc = v => v == null ? '–' : (100 * v).toFixed(1) + ' %';
+  return `<h3>La bulle elle-même (${st.p} · siècle)</h3>
+    <div class="row">densité<b>${x.densites[k] == null ? '–' : x.densites[k].toFixed(3)} · ${x.densite.toFixed(3)}</b></div>
+    <div class="row">stabilité de ses voisins<b>${pc(x.stabilites[k])} · ${pc(x.stabilite)}</b></div>
+    <div class="row">renouvellement depuis N−1<b>${pc(x.renouvellements[k])} · ${pc(x.renouvellement)}</b></div>
+    <div class="row">écart aux autres mots (z)<b>${x.zs[k] == null ? '–' : (x.zs[k] > 0 ? '+' : '') + x.zs[k].toFixed(2)} · ${(x.z > 0 ? '+' : '') + x.z.toFixed(2)}</b></div>`;
+}
+async function fillMembres(b){
+  const M = await loadMembres(st.p), list = M[b.w];
+  const el = d3.select('#cBul .membres'); if (el.empty()) return;
+  if (!list) { el.html('<span class="note">voisins indisponibles</span>'); return; }
+  const linked = new Set(st.D.raw.mem[b.i]);
+  el.html(`<div class="note" style="margin:0 0 4px">${IDX.classes.map((c, i) => `<span class="sw" style="background:${CLS_COL[i]}"></span>${c}`).join(' &nbsp; ')}</div>
+    <div class="words">${list.map(([w, c, pt]) => { const j = st.D.byWord.get(w), txt = esc(MOTS[w]), s = `color:${CLS_COL[c]};${linked.has(w) ? 'font-weight:700;' : ''}`;
+      return j != null ? `<a class="pl" data-i="${j}" style="${s}" title="dans la bulle ${pt} % de ses propres voisins">${txt}</a>` : `<span style="${s}" title="dans la bulle ${pt} % de ses propres voisins">${txt}</span>`; }).join(', ')}</div>`);
+  el.selectAll('[data-i]').on('click', function(){ selectBubble(+this.dataset.i, true); });
+}
+
+function renderBubble(){
+  const card = d3.select('#cBul'), D = st.D;
+  if (st.sel < 0) { card.classed('hide', true); return; }
+  const b = D.B[st.sel], c = D.C.get(b.c);
+  card.classed('hide', false).select('.card-body').html(`
+    <div class="big">${esc(MOTS[b.w])}</div>
+    <button class="btn sm" id="btnOpenBV" style="margin:6px 0 8px">Voir la bulle sur le siècle ⤢</button>
+    <div class="row">cluster<b><a class="pl" data-c="${c.id}"><span class="sw" style="background:${c.col}"></span>#${c.id}</a> (${c.n} bulles)</b></div>
+    <div class="row">rang dans le cluster<b>${b.rank}${b.rank <= 3 && c.n >= 10 ? ' (hub)' : ''}</b></div>
+    <div class="row">centralité<b>${b.cent.toFixed(3)}</b></div>
+    <div class="row">hub (top 3 d'un cluster ≥ 10 bulles)<b>${b.hf} décennie${b.hf > 1 ? 's' : ''} sur ${IDX.periods.length}</b></div>
+    ${bubbleMetrics(b)}
+    <h3>Ses 50 voisins, par stabilité</h3><div class="membres"><span class="note">chargement…</span></div>
+    <p class="note">En gras : les ${D.raw.mem[b.i].length - 1} plus proches, par lesquels la bulle est reliée aux autres. Un clic sur un voisin qui est lui-même une bulle l'ouvre.</p>
+    <h3>Bulles les plus proches</h3>
+    <table class="t"><tr><th class="l">bulle</th><th>proximité</th><th class="l">cluster</th></tr>
+    ${D.raw.v[b.i].map(([j, w]) => { const o = D.B[j]; return `<tr><td class="l w"><a class="pl" data-i="${j}">${esc(MOTS[o.w])}</a></td><td>${w.toFixed(2)}</td>
+      <td class="l">${o.c === b.c ? 'même' : `<a class="pl" data-c="${o.c}"><span class="sw" style="background:${D.C.get(o.c).col}"></span>#${o.c}</a>`}</td></tr>`; }).join('')}</table>
+    <p class="note">Proximité : somme, sur les mots partagés, de 1 / (nombre de bulles qui contiennent le mot).</p>`);
+  card.selectAll('[data-i]').on('click', function(){ selectBubble(+this.dataset.i, true); });
+  card.selectAll('[data-c]').on('click', function(){ focusCluster(+this.dataset.c, true); });
+  card.select('#btnOpenBV').on('click', () => openBubble(b.w));
+  fillMembres(b);
+}
+
+// ---------------------------------------------------------------- évolution d'un cluster (étape 14)
+function renderEvo(){
+  const card = d3.select('#cEvo'), body = card.select('.card-body');
+  if (!st.fc || !(st.reg.r > 0)) { card.classed('hide', true); return; }
+  card.classed('hide', false);
+  const c = st.D.C.get(st.fc), col = c ? c.col : PAL[(st.fc - 1) % PAL.length];
+  card.select('.card-head').html(`<span><span class="sw" style="background:${col}"></span>Évolution du cluster #${st.fc}</span><span class="chev">▾</span>`);
+  const E = st.reg.evo && st.reg.evo.clusters[st.fc];
+  if (!E) { body.html(`<p class="note">${st.reg.evo ? 'Pas de données pour ce cluster.' : 'Lancer step_14_evolution_clusters.py pour suivre l\'évolution des clusters.'}</p>`); return; }
+  const P = IDX.periods, k = P.indexOf(st.p), prevP = k > 0 ? P[k - 1] : null;
+  const link = w => { const j = st.D.byWord.get(MI.get(w)); return j != null ? `<a class="pl" data-i="${j}">${esc(w)}</a>` : esc(w); };
+  const words = l => l.length ? l.map(([w, n]) => `${link(w)} <span class="n">${n}</span>`).join(', ') : '<span class="n">aucun</span>';
+  const lin = c && c.lin;
+  // hubs : les bulles qui ont été dans le top 5 au moins une fois
+  const rk = Object.entries(E.ranks).map(([h, v]) => { const ok = v.filter(x => x != null); return {h, v, best: d3.min(ok), mean: d3.mean(ok)}; })
+    .filter(x => x.best <= 5).sort((a, b) => a.best - b.best || a.mean - b.mean).slice(0, 12);
+  body.html(`
+    ${lin ? `<p class="note" style="margin-top:0">hubs récurrents : <span style="font-family:var(--font-display);font-style:italic;font-size:12.5px;color:var(--parchment)">${lin.hubs.slice(0, 6).map(x => esc(MOTS[x[0]]) + ' (' + x[1] + ')').join(', ')}</span></p>` : ''}
+    <h3>Taille et cohésion</h3><div id="evo1"></div>
+    <h3>Renouvellement du cœur du vocabulaire</h3><div id="evo2"></div>
+    <h3>Rang des hubs, décennie par décennie</h3>
+    <table class="rk"><tr><th></th>${P.map((p, q) => `<th class="${q === k ? 'cur' : ''}">${p.slice(2, 4)}</th>`).join('')}</tr>
+    ${rk.map(x => `<tr><td class="n">${link(x.h)}</td>${x.v.map((r, q) =>
+        `<td class="c ${r == null ? '' : r <= 3 ? 'h1' : r <= 10 ? 'h2' : ''} ${q === k ? 'cur' : ''}">${r == null ? '·' : r}</td>`).join('')}</tr>`).join('')}</table>
+    ${prevP ? `<h3>De ${prevP} à ${st.p}</h3>
+      ${E.ren[k] == null ? '<p class="note">le cluster n\'existait pas à la décennie précédente</p>' : `
+      <div class="row">renouvellement du cœur du vocabulaire<b>${E.renc[k] == null ? '–' : (100 * E.renc[k]).toFixed(1) + ' %'}</b></div>
+      <div class="row">renouvellement de tous les mots<b>${(100 * E.ren[k]).toFixed(1)} %</b></div>
+      <div class="row">stabilité (bulles restées depuis N−1)<b>${E.stab[k] == null ? '–' : (100 * E.stab[k]).toFixed(1) + ' %'}</b></div>
+      <div class="note" style="margin-bottom:2px">mots qui entrent (nombre de bulles du cluster qui les contiennent)</div><div class="words">${words(E.in_w[k])}</div>
+      <div class="note" style="margin-bottom:2px">mots qui sortent</div><div class="words">${words(E.out_w[k])}</div>
+      <div class="row" style="margin-top:6px">bulles entrées<b class="words">${E.in_b[k].length ? E.in_b[k].map(link).join(', ') : '–'}</b></div>
+      <div class="row">bulles sorties<b class="words">${E.out_b[k].length ? E.out_b[k].map(link).join(', ') : '–'}</b></div>`}` : '<p class="note">Première décennie : avancer le curseur pour voir les mots qui entrent et qui sortent.</p>'}
+    <h3>Clusters voisins en ${st.p}</h3>
+    ${E.vois[k].length ? `<table class="t"><tr><th class="l">cluster</th><th class="l">premiers hubs</th><th>part des liens</th></tr>
+      ${E.vois[k].map(([v, s]) => { const o = st.D.C.get(v);
+        return `<tr><td class="l"><a class="pl" data-c="${v}"><span class="sw" style="background:${o ? o.col : GREY}"></span>#${v}</a></td>
+        <td class="l w">${o ? o.mem.slice(0, 3).map(i => esc(MOTS[st.D.B[i].w])).join(', ') : ''}</td><td>${(100 * s).toFixed(1)} %</td></tr>`; }).join('')}</table>` : '<p class="note">aucun</p>'}`);
+  body.selectAll('[data-i]').on('click', function(){ selectBubble(+this.dataset.i, true); });
+  body.selectAll('[data-c]').on('click', function(){ focusCluster(+this.dataset.c, true); });
+  miniChart('#evo1', E.n, E.coh, col, k);
+  const sie = st.reg.evo.siecle || [], avg = P.map(p => { const x = sie.find(s => s.periode === p); return x ? x.renouvellement_coeur : null; });
+  lineChart('#evo2', E.renc, avg, col, k);
+}
+
+function miniChart(sel, bars, line, col, k){
+  const Wd = 330, Hd = 96, m = {l: 24, r: 30, t: 14, b: 16};
+  const P = IDX.periods, x = d3.scaleBand().domain(d3.range(P.length)).range([m.l, Wd - m.r]).padding(0.25);
+  const yb = d3.scaleLinear().domain([0, d3.max(bars) || 1]).nice().range([Hd - m.b, m.t]);
+  const lv = line.filter(v => v != null), yl = d3.scaleLinear().domain(lv.length ? [d3.min(lv) * 0.95, d3.max(lv) * 1.05] : [0, 1]).range([Hd - m.b, m.t]);
+  const svg = d3.select(sel).append('svg').attr('viewBox', `0 0 ${Wd} ${Hd}`);
+  svg.append('g').selectAll('rect').data(bars).join('rect').attr('x', (d, i) => x(i)).attr('width', x.bandwidth())
+    .attr('y', d => yb(d)).attr('height', d => Hd - m.b - yb(d)).attr('fill', col).attr('opacity', (d, i) => i === k ? 0.85 : 0.4);
+  const pts = line.map((v, i) => [i, v]).filter(d => d[1] != null);
+  svg.append('path').attr('d', d3.line().x(d => x(d[0]) + x.bandwidth() / 2).y(d => yl(d[1]))(pts)).attr('fill', 'none').attr('stroke', '#e9e2d0').attr('stroke-width', 1.4);
+  svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', d => x(d[0]) + x.bandwidth() / 2).attr('cy', d => yl(d[1])).attr('r', d => d[0] === k ? 3.2 : 2).attr('fill', '#e9e2d0');
+  svg.append('g').selectAll('text').data(P).join('text').attr('x', (d, i) => x(i) + x.bandwidth() / 2).attr('y', Hd - 4).attr('text-anchor', 'middle')
+    .style('fill', (d, i) => i === k ? '#c9a24b' : null).text(d => d.slice(2, 4));
+  svg.append('text').attr('x', m.l - 4).attr('y', yb(yb.domain()[1]) + 3).attr('text-anchor', 'end').text(yb.domain()[1]);
+  svg.append('text').attr('x', m.l - 4).attr('y', Hd - m.b).attr('text-anchor', 'end').text(0);
+  if (lv.length) { svg.append('text').attr('x', Wd - m.r + 4).attr('y', yl(d3.max(lv)) + 3).text(d3.max(lv).toFixed(2));
+    svg.append('text').attr('x', Wd - m.r + 4).attr('y', yl(d3.min(lv)) + 3).text(d3.min(lv).toFixed(2)); }
+  svg.append('text').attr('x', m.l).attr('y', 7).text('bulles (barres) · cohésion (ligne)');
+}
+
+function lineChart(sel, vals, avg, col, k){
+  const Wd = 330, Hd = 86, m = {l: 30, r: 10, t: 14, b: 16};
+  const P = IDX.periods, x = d3.scalePoint().domain(d3.range(P.length)).range([m.l + 6, Wd - m.r - 6]);
+  const all = vals.concat(avg).filter(v => v != null);
+  const y = d3.scaleLinear().domain([0, Math.max(0.05, d3.max(all) || 0.05)]).nice().range([Hd - m.b, m.t]);
+  const svg = d3.select(sel).append('svg').attr('viewBox', `0 0 ${Wd} ${Hd}`);
+  y.ticks(3).forEach(t => { svg.append('text').attr('x', m.l - 4).attr('y', y(t) + 3).attr('text-anchor', 'end').text(Math.round(100 * t) + ' %');
+    svg.append('line').attr('x1', m.l).attr('x2', Wd - m.r).attr('y1', y(t)).attr('y2', y(t)).attr('stroke', '#4a4331').attr('stroke-width', 0.5); });
+  const ln = d3.line().defined(d => d[1] != null).x(d => x(d[0])).y(d => y(d[1]));
+  svg.append('path').attr('d', ln(avg.map((v, i) => [i, v]))).attr('fill', 'none').attr('stroke', '#a89f8a').attr('stroke-dasharray', '3 3').attr('stroke-width', 1);
+  svg.append('path').attr('d', ln(vals.map((v, i) => [i, v]))).attr('fill', 'none').attr('stroke', col).attr('stroke-width', 1.8);
+  svg.append('g').selectAll('circle').data(vals.map((v, i) => [i, v]).filter(d => d[1] != null)).join('circle')
+    .attr('cx', d => x(d[0])).attr('cy', d => y(d[1])).attr('r', d => d[0] === k ? 3.4 : 2.2).attr('fill', d => d[0] === k ? '#e9e2d0' : col);
+  svg.append('g').selectAll('text.x').data(P).join('text').attr('x', (d, i) => x(i)).attr('y', Hd - 4).attr('text-anchor', 'middle')
+    .style('fill', (d, i) => i === k ? '#c9a24b' : null).text(d => d.slice(2, 4));
+  svg.append('text').attr('x', m.l).attr('y', 7).text('ce cluster (ligne) · moyenne des clusters (pointillés)');
+}
+
+// ---------------------------------------------------------------- actions
+function selectBubble(i, center){
+  st.sel = i;
+  if (i >= 0) st.fc = st.D.B[i].c;
+  syncURL(); renderBubble(); renderEvo(); renderList(); draw();
+  if (i >= 0 && center) { const b = st.D.B[i]; zoomToCircle(b.x, b.y, 40); }
+}
+function focusCluster(id, zoomTo){
+  st.fc = id;
+  if (st.sel >= 0 && st.D.B[st.sel].c !== id) { st.sel = -1; renderBubble(); }
+  syncURL(); renderEvo(); renderList(); draw();
+  const c = st.D.C.get(id);
+  if (zoomTo && c) zoomToCircle(c.x, c.y, c.R);
+}
+
+function nearest(e){
+  const [mx, my] = d3.pointer(e, cv);
+  return st.D.qt.find(T.invertX(mx), T.invertY(my), 10 / T.k) || null;
+}
+d3.select(cv).on('mousemove', e => {
+  if (!st.D) return;
+  const b = nearest(e);
+  cv.classList.toggle('hov', !!b);
+  if (!b) { tip.style('display', 'none'); return; }
+  const c = st.D.C.get(b.c);
+  tip.html(`<span class="w">${esc(MOTS[b.w])}</span><br>cluster #${c.id} · rang ${b.rank} / ${c.n} · centralité ${b.cent.toFixed(3)}<br>
+    <span class="m">${st.D.raw.mem[b.i].slice(0, 10).filter(w => w !== b.w).map(w => esc(MOTS[w])).join(', ')}…</span><br>double clic : vue de la bulle sur le siècle`)
+    .style('display', 'block').style('left', Math.min(e.clientX + 14, innerWidth - 310) + 'px').style('top', Math.min(e.clientY + 14, innerHeight - 110) + 'px');
+}).on('mouseleave', () => tip.style('display', 'none'))
+  .on('click', e => {
+    if (!st.D) return;
+    const b = nearest(e);
+    if (b) { selectBubble(b.i, false); return; }
+    const [mx, my] = d3.pointer(e, cv), x = T.invertX(mx), y = T.invertY(my);
+    const c = [...st.D.C.values()].filter(c => c.n >= 2 && Math.hypot(c.x - x, c.y - y) < c.R).sort((a, b) => a.R - b.R)[0];
+    if (c) { if (st.sel >= 0) { st.sel = -1; renderBubble(); } focusCluster(c.id, c.id !== st.fc); }
+    else { st.sel = -1; st.fc = 0; syncURL(); renderBubble(); renderEvo(); renderList(); draw(); }
+  })
+  .on('dblclick', e => {                    // double clic sur une bulle : sa vue sur le siècle
+    if (!st.D) return;
+    const b = nearest(e);
+    if (b) openBubble(b.w);
+  });
+
+function syncURL(){
+  const u = new URLSearchParams(location.search);
+  u.set('m', st.m); u.set('t', st.t); u.set('r', st.r); u.set('p', st.p);
+  if (st.sel >= 0) u.set('mot', MOTS[st.D.B[st.sel].w]); else u.delete('mot');
+  if (st.fc) u.set('c', st.fc); else u.delete('c');
+  if (bv.open) { u.set('vue', 'bulle'); u.set('mot', MOTS[bv.w]); u.set('bp', bv.p); } else { u.delete('vue'); u.delete('bp'); }
+  history.replaceState(null, '', '?' + u.toString());
+}
+function syncTimeline(){
+  const k = IDX.periods.indexOf(st.p);
+  d3.select('#slider').property('value', k);
+  d3.selectAll('#ticks span').classed('on', (d, i) => i === k);
+  d3.select('#curP').text(st.p);
+}
+
+let busy = false, queued = null;
+async function go(m, t, r, p){
+  if (busy) { queued = [m, t, r, p]; return; }
+  busy = true;
+  try {
+    const prevD = st.D, prevReg = st.reg;
+    const keepWord = st.sel >= 0 && st.D ? st.D.B[st.sel].w : (st.pending ?? null);
+    st.pending = null;
+    if (!findReg(m, t, r)) {           // combinaison absente : la plus proche qui existe
+      const x = IDX.reglages.find(x => x.m === m && x.t === t) || IDX.reglages.find(x => x.m === m && x.r === r) || IDX.reglages.find(x => x.m === m) || IDX.reglages[0];
+      m = x.m; t = x.t; r = x.r;
+    }
+    const reg = findReg(m, t, r);
+    let D;
+    try { D = await load(reg, p); } catch (e) { msg('Données introuvables : ' + esc(e.message) + '<br>Lancer step_13_export_bulles_viz.py, ou passer ?base=&lt;dossier viz&gt;'); return; }
+    const sameLayout = prevD && prevReg === reg && reg.r > 0 && prevD !== D;
+    st.m = m; st.t = t; st.r = r; st.p = p; st.reg = reg; st.D = D;
+    st.sel = keepWord != null && D.byWord.has(keepWord) ? D.byWord.get(keepWord) : -1;
+    if (st.pendingC) { st.fc = st.pendingC; st.pendingC = null; }
+    else if (st.sel >= 0) st.fc = D.B[st.sel].c;
+    else if (!(reg.r > 0 && prevReg && prevReg.r > 0)) st.fc = 0;     // sans lien entre décennies, les numéros changent
+    d3.selectAll('#segM button').classed('on', function(){ return +this.dataset.v === m; });
+    d3.selectAll('#segT button').classed('on', function(){ return +this.dataset.v === t; })
+      .attr('disabled', function(){ return IDX.reglages.some(x => x.m === m && x.t === +this.dataset.v) ? null : ''; });
+    d3.selectAll('#segR button').classed('on', function(){ return +this.dataset.v === r; })
+      .attr('disabled', function(){ return findReg(m, t, +this.dataset.v) ? null : ''; });
+    d3.select('#sub').text(`${IDX.source} · ${m} membres reliés · temps de Markov ${t} · ` + (r ? `décennies reliées (r = ${r})` : 'décennies découpées seules'));
+    d3.selectAll('a.nav').attr('href', function(){ return this.getAttribute('href').split('?')[0] + `?m=${m}&t=${t}&r=${r}&src=${SRC}`; });
+    syncTimeline(); syncURL(); renderReg(); renderHf(); renderList(); renderBubble(); renderEvo();
+    if (sameLayout) animateFrom(prevD, D);
+    else {
+      fitAll(false);
+      if (st.sel >= 0) { const b = D.B[st.sel]; zoomToCircle(b.x, b.y, 40); }
+      else if (st.fc && D.C.get(st.fc)) { const c = D.C.get(st.fc); zoomToCircle(c.x, c.y, c.R); }
+      else draw();
+    }
+    renderZone();
+  } finally {
+    busy = false;
+    if (queued) { const q = queued; queued = null; go(...q); }
+  }
+}
+
+// ---------------------------------------------------------------- grand écran
+function fitClusters(ids){
+  const C = ids.map(id => st.D.C.get(id)).filter(Boolean); if (!C.length) return;
+  d3.select(cv).transition().duration(650).call(zoom.transform, fitTransform(
+    d3.min(C, c => c.x - c.R) - 10, d3.min(C, c => c.y - c.R) - 10, d3.max(C, c => c.x + c.R) + 10, d3.max(C, c => c.y + c.R) + 10));
+}
+function applyFullscreen(){        // le plein écran du navigateur suit le mode « grand écran » (s'il est permis)
+  const want = document.body.classList.contains('gfull') || (bv.open && bv.full);
+  try {
+    if (want && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    else if (!want && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  } catch (e) {}
+}
+function setGraphFull(on){
+  document.body.classList.toggle('gfull', on);
+  d3.select('#btnFull').classed('on', on).text(on ? '⛶ Quitter le grand écran' : '⛶ Grand écran');
+  applyFullscreen(); setTimeout(resize, 60);
+}
+function setBVFull(on){
+  bv.full = on;
+  d3.select('#bview').classed('bfull', on);
+  d3.select('#bvFull').classed('on', on).text(on ? '⛶ Quitter le grand écran' : '⛶ Grand écran');
+  applyFullscreen(); setTimeout(() => bv.U && renderBV(false), 60);
+}
+document.addEventListener('fullscreenchange', () => {      // sortie par Échap : on rend les panneaux
+  if (document.fullscreenElement) return;
+  if (document.body.classList.contains('gfull')) setGraphFull(false);
+  if (bv.full) setBVFull(false);
+});
+
+// ---------------------------------------------------------------- vue d'une bulle sur le siècle
+// Le mot central au centre ; ses voisins autour, à une distance qui suit leur rang dans la décennie
+// (rang 1 au plus près). Chaque voisin garde le même angle d'une décennie à l'autre, les voisins
+// étant rangés par classe de stabilité : en faisant défiler les décennies, seuls les rangs bougent.
+// Les voisins absents de la décennie restent en pointillé sur l'anneau extérieur.
+const bv = {open: false, w: null, p: null, full: false, U: null, Ds: null, play: null};
+const rawParsed = new Map();
+async function decade(p){            // la décennie p du réglage courant (cluster, rang, centralité des bulles)
+  const reg = st.reg;
+  if (reg.r > 0 && reg.Ds) return reg.Ds.get(p);
+  const key = reg.nom + '/' + p;
+  if (cache.has(key)) return cache.get(key);
+  if (!rawParsed.has(key)) rawParsed.set(key, parse(await getJSON(`${reg.nom}/${p}.json`)));
+  return rawParsed.get(key);
+}
+const isBubble = w => !!(BULLES && BULLES[MOTS[w]]);
+
+async function openBubble(w, p){
+  stopBVPlay(); if (playing) togglePlay();
+  bv.open = true; bv.w = w; bv.p = p || st.p; bv.U = null;
+  if (st.D && st.D.byWord.has(w)) { st.sel = st.D.byWord.get(w); st.fc = st.D.B[st.sel].c; renderBubble(); renderEvo(); renderList(); draw(); }
+  tip.style('display', 'none');
+  d3.select('#bview').classed('hide', false);
+  d3.select('#bvWord').text(MOTS[w]);
+  d3.select('#bvSub').text(`${IDX.source} · bulle de ${MOTS[w]} · clusters : ${st.m} membres reliés, t = ${st.t}, ${st.r ? 'décennies reliées (r = ' + st.r + ')' : 'décennies découpées seules'}`);
+  syncURL(); syncBVTimeline();
+  d3.select('#bvSvg').selectAll('*').remove();
+  d3.select('#bvSide').html('<p class="note">chargement des 10 décennies…</p>');
+  const P = IDX.periods;
+  let Ms, Ds;
+  try { [Ms, Ds] = await Promise.all([Promise.all(P.map(loadMembres)), Promise.all(P.map(decade))]); }
+  catch (e) { d3.select('#bvSide').html(`<p class="note">données introuvables : ${esc(e.message)}</p>`); return; }
+  if (bv.w !== w || !bv.open) return;
+  const U = new Map();
+  P.forEach((q, k) => (Ms[k][w] || []).forEach(([x, c, pt], r) => {
+    let o = U.get(x);
+    if (!o) { o = {w: x, cls: c, ranks: P.map(() => null), pts: P.map(() => null)}; U.set(x, o); }
+    o.ranks[k] = r + 1; o.pts[k] = pt;
+  }));
+  const arr = [...U.values()];
+  arr.forEach(o => { const ok = o.ranks.filter(v => v != null); o.deg = ok.length; o.mean = d3.mean(ok); });
+  arr.sort((a, b) => a.cls - b.cls || b.deg - a.deg || a.mean - b.mean);
+  arr.forEach((o, i) => o.a = -Math.PI / 2 + 2 * Math.PI * (i + 0.5) / arr.length);
+  bv.U = arr; bv.Ds = Ds;
+  renderBV(false);
+}
+
+function closeBubble(){
+  stopBVPlay();
+  const w = bv.w, p = bv.p;
+  bv.open = false; bv.U = null;
+  if (bv.full) setBVFull(false);
+  d3.select('#bview').classed('hide', true);
+  tip.style('display', 'none');
+  if (p !== st.p) { st.pending = w; st.sel = -1; go(st.m, st.t, st.r, p); }   // retour sur la décennie regardée
+  else { syncURL(); if (st.D.byWord.has(w)) selectBubble(st.D.byWord.get(w), true); }
+}
+
+function setBVP(p){ if (p === bv.p || !bv.U) return; bv.p = p; syncURL(); syncBVTimeline(); renderBV(true); }
+function syncBVTimeline(){
+  const k = IDX.periods.indexOf(bv.p);
+  d3.select('#bvSlider').property('value', k);
+  d3.selectAll('#bvTicks span').classed('on', (d, i) => i === k);
+  d3.select('#bvCurP').text(bv.p);
+}
+function stopBVPlay(){ if (bv.play) { clearInterval(bv.play); bv.play = null; d3.select('#bvPlay').text('▶'); } }
+function toggleBVPlay(){
+  if (bv.play) { stopBVPlay(); return; }
+  const P = IDX.periods;
+  d3.select('#bvPlay').text('❚❚');
+  if (P.indexOf(bv.p) === P.length - 1) setBVP(P[0]);
+  bv.play = setInterval(() => { const k = P.indexOf(bv.p); if (k >= P.length - 1) { stopBVPlay(); return; } setBVP(P[k + 1]); }, 1500);
+}
+function bvKey(e){
+  const P = IDX.periods, k = P.indexOf(bv.p);
+  if (e.key === 'Escape') { if (!document.fullscreenElement) closeBubble(); }
+  else if (e.key === 'g' || e.key === 'G') setBVFull(!bv.full);
+  else if (e.target.type === 'range') return;
+  else if (e.key === 'ArrowRight' && k < P.length - 1) setBVP(P[k + 1]);
+  else if (e.key === 'ArrowLeft' && k > 0) setBVP(P[k - 1]);
+}
+
+function renderBV(anim){
+  const P = IDX.periods, k = P.indexOf(bv.p), U = bv.U, w = bv.w;
+  const el = document.getElementById('bvGraph'), W2 = el.clientWidth, H2 = el.clientHeight;
+  if (!W2 || !H2) return;
+  const cx = W2 / 2, cy = H2 / 2, R = Math.max(90, Math.min(W2 * 0.8, H2) / 2 - 64), R0 = 36, Rout = R + 24;
+  const rr = rank => R0 + (R - R0) * Math.sqrt((rank - 1) / 49);     // racine : les premiers rangs respirent
+  U.forEach(o => {
+    const r = o.ranks[k]; o.on = r != null; o.rank = r;
+    o.rad = o.on ? rr(r) : Rout;
+    o.x = cx + o.rad * Math.cos(o.a); o.y = cy + o.rad * Math.sin(o.a);
+    o.isNew = o.on && k > 0 && o.ranks[k - 1] == null;
+    o.gone = !o.on && k > 0 && o.ranks[k - 1] != null;
+    o.size = o.on ? 3 + 4 * (1 - (r - 1) / 49) : 2.4;
+  });
+  const svg = d3.select('#bvSvg');
+  const dur = anim ? 650 : 0;
+
+  // fond : anneaux de rang, anneau des absents, secteurs des classes
+  let bg = svg.select('g.bg'); if (bg.empty()) { bg = svg.append('g').attr('class', 'bg'); svg.append('g').attr('class', 'sp'); svg.append('g').attr('class', 'nodes'); svg.append('g').attr('class', 'ctr'); }
+  bg.selectAll('*').remove();
+  [10, 25, 50].forEach(r => {
+    bg.append('circle').attr('cx', cx).attr('cy', cy).attr('r', rr(r)).attr('fill', 'none').attr('stroke', '#4a4331').attr('stroke-dasharray', '2 4');
+    bg.append('text').attr('class', 'ax').attr('x', cx + 4).attr('y', cy - rr(r) - 3).text('rang ' + r);
+  });
+  bg.append('circle').attr('cx', cx).attr('cy', cy).attr('r', Rout).attr('fill', 'none').attr('stroke', '#332c1f').attr('stroke-width', 9);
+    d3.groups(U, o => o.cls).forEach(([c, os]) => {            // nom de chaque classe au milieu de son secteur
+    const a = d3.mean(os, o => o.a), x = cx + (Rout + 30) * Math.cos(a), y = cy + (Rout + 30) * Math.sin(a);
+    bg.append('text').attr('class', 'ax').attr('x', x).attr('y', y).attr('text-anchor', Math.abs(Math.cos(a)) < 0.3 ? 'middle' : (Math.cos(a) > 0 ? 'start' : 'end'))
+      .style('fill', CLS_COL[c]).style('font-size', '10px').text(`${IDX.classes[c]} (${os.length})`);
+  });
+
+  svg.select('g.sp').selectAll('line').data(U, o => o.w).join('line')
+    .attr('x1', cx).attr('y1', cy).attr('stroke', o => CLS_COL[o.cls]).attr('stroke-width', 0.6)
+    .transition().duration(dur).attr('x2', o => o.x).attr('y2', o => o.y).attr('stroke-opacity', o => o.on ? 0.22 : 0);
+
+  const linked = st.m || 20;
+  const nd = svg.select('g.nodes').selectAll('g.nd').data(U, o => o.w).join(enter => {
+    const g = enter.append('g').attr('class', o => 'nd' + (isBubble(o.w) ? ' cl' : '')).attr('transform', o => `translate(${o.x},${o.y})`);
+    g.append('circle'); g.append('text');
+    return g;
+  });
+  nd.transition().duration(dur).attr('transform', o => `translate(${o.x},${o.y})`);
+  nd.select('circle').transition().duration(dur).attr('r', o => o.size)
+    .attr('fill', o => CLS_COL[o.cls]).attr('fill-opacity', o => o.on ? 0.95 : 0.22)
+    .attr('stroke', o => o.isNew ? '#e9e2d0' : (o.gone ? '#a89f8a' : 'none'))
+    .attr('stroke-width', o => o.isNew ? 2 : 1.2).attr('stroke-dasharray', o => o.gone ? '2 2' : null);
+  nd.select('text')
+    .attr('text-anchor', o => Math.cos(o.a) >= 0 ? 'start' : 'end').attr('dy', '0.32em')
+    .attr('x', o => (Math.cos(o.a) >= 0 ? 1 : -1) * (o.size + 4))
+    .style('font-size', o => o.on ? (10 + 3.5 * (1 - (o.rank - 1) / 49)).toFixed(1) + 'px' : '10px')
+    .style('font-weight', o => o.on && o.rank <= linked ? 600 : 400)
+    .style('fill', o => o.on ? (o.isNew ? '#e9e2d0' : '#c8bfa8') : '#6b6249')
+    .style('paint-order', 'stroke').style('stroke', '#1b1912').style('stroke-width', 3)
+    .text(o => (o.on || o.gone) ? MOTS[o.w] : '')
+    .transition().duration(dur).style('opacity', o => o.on ? 1 : (o.gone ? 0.7 : 0));
+  nd.on('mouseenter', (e, o) => {
+      const per = P.map((q, i) => o.ranks[i] == null ? '·' : o.ranks[i]).join(' ');
+      tip.html(`<span class="w">${esc(MOTS[o.w])}</span> · ${IDX.classes[o.cls]}<br>${o.on ? `rang ${o.rank} en ${bv.p}${o.isNew ? ' (nouveau)' : ''} · ${o.pts[k]} % de ses propres voisins dans la bulle` : `absent en ${bv.p}${o.gone ? ' (sorti depuis ' + P[k - 1] + ')' : ''}`}<br>
+        présent ${o.deg} décennie${o.deg > 1 ? 's' : ''} sur ${P.length} · rangs : ${per}${isBubble(o.w) ? '<br>clic : ouvrir sa bulle' : ''}`)
+        .style('display', 'block').style('left', Math.min(e.clientX + 14, innerWidth - 310) + 'px').style('top', Math.min(e.clientY + 14, innerHeight - 120) + 'px');
+      d3.selectAll('#bvSide tr[data-w]').classed('hl', function(){ return +this.dataset.w === o.w; });
+    })
+    .on('mouseleave', () => { tip.style('display', 'none'); d3.selectAll('#bvSide tr.hl').classed('hl', false); })
+    .on('click', (e, o) => { if (isBubble(o.w)) openBubble(o.w, bv.p); });
+
+  const ctr = svg.select('g.ctr'); ctr.selectAll('*').remove();
+  ctr.append('circle').attr('cx', cx).attr('cy', cy).attr('r', 24).attr('fill', '#332c1f').attr('stroke', '#c9a24b').attr('stroke-width', 1.5);
+  ctr.append('text').attr('x', cx).attr('y', cy).attr('dy', '0.35em').attr('text-anchor', 'middle').style('fill', '#c9a24b').style('font-size', '17px')
+    .style('paint-order', 'stroke').style('stroke', '#1b1912').style('stroke-width', 4).text(MOTS[w]);
+  ctr.append('text').attr('class', 'ax').attr('x', 12).attr('y', H2 - 26).text(`distance au centre = rang du voisin · couleur = classe de stabilité sur le siècle · anneau extérieur = absents en ${bv.p}`);
+  ctr.append('text').attr('class', 'ax').attr('x', 12).attr('y', H2 - 12).text('cerclé de clair = entré depuis la décennie précédente · pointillé = sorti · gras = voisins qui relient la bulle aux autres');
+  renderBVSide();
+}
+
+function bvSpark(sel, vals, k, label, pct, avg){
+  const Wd = 360, Hd = 54, m = {l: 34, r: 8, t: 12, b: 13}, P = IDX.periods;
+  const all = vals.concat(avg || []).filter(v => v != null); if (!all.length) return;
+  const x = d3.scalePoint().domain(d3.range(P.length)).range([m.l + 4, Wd - m.r - 4]);
+  const lo = d3.min(all), hi = d3.max(all), pad = (hi - lo) * 0.15 || 0.01;
+  const y = d3.scaleLinear().domain([lo - pad, hi + pad]).range([Hd - m.b, m.t]);
+  const f = v => pct ? (100 * v).toFixed(0) + ' %' : v.toFixed(2);
+  const svg = d3.select(sel).append('svg').attr('viewBox', `0 0 ${Wd} ${Hd}`);
+  svg.append('text').attr('x', 0).attr('y', 8).text(label);
+  [lo, hi].forEach(v => svg.append('text').attr('x', m.l - 4).attr('y', y(v) + 3).attr('text-anchor', 'end').text(f(v)));
+  const ln = d3.line().defined(d => d[1] != null).x(d => x(d[0])).y(d => y(d[1]));
+  if (avg) svg.append('path').attr('d', ln(avg.map((v, i) => [i, v]))).attr('fill', 'none').attr('stroke', '#a89f8a').attr('stroke-dasharray', '3 3');
+  svg.append('path').attr('d', ln(vals.map((v, i) => [i, v]))).attr('fill', 'none').attr('stroke', '#c9a24b').attr('stroke-width', 1.6);
+  svg.append('g').selectAll('circle').data(vals.map((v, i) => [i, v]).filter(d => d[1] != null)).join('circle')
+    .attr('cx', d => x(d[0])).attr('cy', d => y(d[1])).attr('r', d => d[0] === k ? 3.4 : 2).attr('fill', d => d[0] === k ? '#e9e2d0' : '#c9a24b');
+  svg.append('g').selectAll('text.x').data(P).join('text').attr('x', (d, i) => x(i)).attr('y', Hd - 2).attr('text-anchor', 'middle')
+    .style('fill', (d, i) => i === k ? '#c9a24b' : null).text(d => d.slice(2, 4));
+}
+
+function renderBVSide(){
+  const P = IDX.periods, k = P.indexOf(bv.p), w = bv.w, U = bv.U, side = d3.select('#bvSide');
+  const D = bv.Ds[k], j = D.byWord.get(w), b = j != null ? D.B[j] : null, c = b ? D.C.get(b.c) : null;
+  const x = BULLES[MOTS[w]] || {}, pc = v => v == null ? '–' : (100 * v).toFixed(1) + ' %';
+  const at = (a, v) => a && a[k] != null ? v(a[k]) : '–';
+  const cell = (id, D2) => { const o = D2.C.get(id); return o ? o.col : GREY; };
+  const on = U.filter(o => o.on), nw = U.filter(o => o.isNew).sort((a, b) => a.rank - b.rank), gone = U.filter(o => o.gone).sort((a, b) => a.ranks[k - 1] - b.ranks[k - 1]);
+  const wl = l => l.length ? l.map(o => isBubble(o.w) ? `<a class="pl" data-w="${o.w}">${esc(MOTS[o.w])}</a>` : esc(MOTS[o.w])).join(', ') : '<span class="n">aucun</span>';
+  const rows = U.slice().sort((a, b) => b.deg - a.deg || a.mean - b.mean);
+  side.html(`
+    <h3>En ${bv.p}</h3>
+    ${c ? `<div class="row">cluster<b><a class="pl" data-goc="${c.id}"><span class="sw" style="background:${c.col}"></span>#${c.id}</a> · ${c.n} bulle${c.n > 1 ? 's' : ''}</b></div>
+      <div class="row">ses premiers hubs<b class="words">${c.mem.slice(0, 4).map(i => esc(MOTS[D.B[i].w])).join(', ')}</b></div>
+      <div class="row">rang dans le cluster · centralité<b>${b.rank} · ${b.cent.toFixed(3)}</b></div>` : '<p class="note">bulle absente de cette décennie</p>'}
+    <div class="row">voisins<b>${on.length}</b></div>
+    <div class="row">densité (décennie · siècle)<b>${at(x.densites, v => v.toFixed(3))} · ${x.densite != null ? x.densite.toFixed(3) : '–'}</b></div>
+    <div class="row">stabilité des voisins<b>${at(x.stabilites, pc)} · ${pc(x.stabilite)}</b></div>
+    <div class="row">renouvellement depuis N−1<b>${at(x.renouvellements, pc)} · ${pc(x.renouvellement)}</b></div>
+    <div class="row">écart aux autres mots (z)<b>${at(x.zs, v => (v > 0 ? '+' : '') + v.toFixed(2))}</b></div>
+
+    <h3>Son cluster, décennie par décennie</h3>
+    <div class="chips">${P.map((q, i) => { const D2 = bv.Ds[i], j2 = D2.byWord.get(w), b2 = j2 != null ? D2.B[j2] : null;
+      return `<span class="chip ${i === k ? 'cur' : ''}" data-p="${q}" title="${q}" style="background:${b2 ? cell(b2.c, D2) : 'var(--rule)'}">${b2 ? '#' + b2.c : '–'}<small>${q.slice(2, 4)}</small></span>`; }).join('')}</div>
+    ${st.r ? '' : '<p class="note">Décennies découpées seules : les numéros de clusters ne se correspondent pas d’une décennie à l’autre (choisir r &gt; 0 pour suivre un cluster).</p>'}
+
+    <h3>Mesures de la bulle sur le siècle</h3>
+    <div class="spark" id="bvS1"></div><div class="spark" id="bvS2"></div><div class="spark" id="bvS3"></div>
+
+    ${k > 0 ? `<h3>De ${P[k - 1]} à ${bv.p}</h3>
+      <div class="note" style="margin-bottom:2px">${nw.length} voisin${nw.length > 1 ? 's' : ''} entré${nw.length > 1 ? 's' : ''} (par rang)</div><div class="words">${wl(nw)}</div>
+      <div class="note" style="margin-bottom:2px">${gone.length} voisin${gone.length > 1 ? 's' : ''} sorti${gone.length > 1 ? 's' : ''} (par rang en ${P[k - 1]})</div><div class="words">${wl(gone)}</div>`
+      : '<p class="note">Première décennie : avancer le curseur pour voir les voisins qui entrent et qui sortent.</p>'}
+
+    <h3>Présence des ${U.length} voisins sur le siècle</h3>
+    <p class="note" style="margin-top:0">Une ligne par voisin, du plus fidèle au plus passager ; case colorée = présent (plus foncée = plus proche).</p>
+    <table class="pm"><tr><th></th>${P.map((q, i) => `<th class="${i === k ? 'cur' : ''}">${q.slice(2, 4)}</th>`).join('')}</tr>
+    ${rows.map(o => `<tr data-w="${o.w}"><td class="n">${isBubble(o.w) ? `<a class="pl" data-w="${o.w}">${esc(MOTS[o.w])}</a>` : esc(MOTS[o.w])}</td>${o.ranks.map((r, i) =>
+      `<td class="v ${i === k ? 'cur' : ''}" title="${P[i]} : ${r == null ? 'absent' : 'rang ' + r}" style="${r == null ? '' : `background:${CLS_COL[o.cls]};opacity:${(0.35 + 0.65 * (1 - (r - 1) / 49)).toFixed(2)}`}"></td>`).join('')}</tr>`).join('')}
+    </table>`);
+  side.selectAll('.chip[data-p]').on('click', function(){ setBVP(this.dataset.p); });
+  side.selectAll('a[data-w]').on('click', function(){ openBubble(+this.dataset.w, bv.p); });
+  side.selectAll('[data-goc]').on('click', function(){ const id = +this.dataset.goc; closeBubble(); if (bv.p === st.p) focusCluster(id, true); else st.pendingC = id; });
+  bvSpark('#bvS1', x.densites || [], k, 'densité', false);
+  bvSpark('#bvS2', x.stabilites || [], k, 'stabilité des voisins', true);
+  bvSpark('#bvS3', x.renouvellements || [], k, 'renouvellement depuis N−1', true);
+}
+
+function initBV(){
+  d3.select('#bvBack').on('click', closeBubble);
+  d3.select('#bvFull').on('click', () => setBVFull(!bv.full));
+  d3.select('#bvPlay').on('click', toggleBVPlay);
+  d3.select('#bvSlider').attr('max', IDX.periods.length - 1).on('input', function(){ setBVP(IDX.periods[+this.value]); });
+  d3.select('#bvTicks').selectAll('span').data(IDX.periods).join('span').text(d => d.slice(0, 4)).on('click', (e, d) => setBVP(d));
+}
+
+let playing = null;
+function togglePlay(){
+  if (playing) { clearInterval(playing); playing = null; d3.select('#play').text('▶'); return; }
+  d3.select('#play').text('❚❚');
+  if (IDX.periods.indexOf(st.p) === IDX.periods.length - 1) go(st.m, st.t, st.r, IDX.periods[0]);
+  playing = setInterval(() => {
+    const k = IDX.periods.indexOf(st.p);
+    if (k >= IDX.periods.length - 1) { togglePlay(); return; }
+    go(st.m, st.t, st.r, IDX.periods[k + 1]);
+  }, 1700);
+}
+
+(async function init(){
+  resize(); addEventListener('resize', resize);
+  await loadSources();
+  try { IDX = await getJSON('index.json'); }
+  catch (e) { msg('index.json introuvable dans ' + esc(BASE) + '<br>Lancer step_13_export_bulles_viz.py, ou passer ?base=&lt;dossier viz&gt;'); d3.select('#sub').text(''); return; }
+  MOTS = IDX.mots; MOTS.forEach((w, i) => MI.set(w, i));
+  await loadBulles();
+  IDX.reglages.forEach(x => { x.r = x.r || 0; });
+  const ms = [...new Set(IDX.reglages.map(r => r.m))].sort((a, b) => b - a);
+  const ts = [...new Set(IDX.reglages.map(r => r.t))].sort((a, b) => b - a);
+  const rs = [...new Set(IDX.reglages.map(r => r.r))].sort((a, b) => a - b);
+  d3.select('#segM').selectAll('button').data(ms).join('button').attr('data-v', d => d).text(d => d).on('click', (e, d) => go(d, st.t, st.r, st.p));
+  d3.select('#segT').selectAll('button').data(ts).join('button').attr('data-v', d => d).text(d => d).on('click', (e, d) => go(st.m, d, st.r, st.p));
+  d3.select('#segR').selectAll('button').data(rs).join('button').attr('data-v', d => d).text(d => d ? 'r = ' + d : 'aucun').on('click', (e, d) => go(st.m, st.t, d, st.p));
+  d3.select('#slider').attr('max', IDX.periods.length - 1).on('input', function(){ go(st.m, st.t, st.r, IDX.periods[+this.value]); });
+  d3.select('#ticks').selectAll('span').data(IDX.periods).join('span').text(d => d.slice(0, 4)).on('click', (e, d) => go(st.m, st.t, st.r, d));
+  d3.select('#play').on('click', togglePlay);
+  d3.select('#btnAll').on('click', () => fitAll(true));
+  const setOpen = o => { d3.select('#settings').classed('hide', !o); d3.select('#btnSet').text(o ? 'Réglages ▾' : 'Réglages ▸');
+    try { localStorage.setItem('cb_reglages', o ? '1' : '0'); } catch (e) {} };
+  try { setOpen(localStorage.getItem('cb_reglages') === '1'); } catch (e) { setOpen(false); }
+  d3.select('#btnSet').on('click', () => setOpen(d3.select('#settings').classed('hide')));
+  d3.select('#search').on('input', renderList).on('keydown', e => {
+    if (e.key !== 'Enter') return;
+    if (st.filt) { fitClusters([...st.filt]); return; }
+    const i = MI.get(e.target.value.trim()); if (i != null && st.D.byWord.has(i)) selectBubble(st.D.byWord.get(i), true);
+  });
+  d3.select('#btnFull').on('click', () => setGraphFull(!document.body.classList.contains('gfull')));
+  initBV();
+  addEventListener('keydown', e => {
+    const tag = e.target.tagName, inText = tag === 'INPUT' && e.target.type !== 'range';
+    if (inText) return;
+    if (bv.open) { bvKey(e); return; }
+    if (e.key === 'g' || e.key === 'G') { setGraphFull(!document.body.classList.contains('gfull')); return; }
+    const k = IDX.periods.indexOf(st.p);
+    if (e.key === 'Escape' && st.filt) { d3.select('#search').property('value', ''); renderList(); return; }
+    if (e.key === 'Escape') { st.sel = -1; st.fc = 0; syncURL(); renderBubble(); renderEvo(); renderList(); fitAll(true); }
+    else if (e.target.type === 'range') return;
+    else if (e.key === 'ArrowRight' && k < IDX.periods.length - 1) go(st.m, st.t, st.r, IDX.periods[k + 1]);
+    else if (e.key === 'ArrowLeft' && k > 0) go(st.m, st.t, st.r, IDX.periods[k - 1]);
+  });
+  const m = +Q.get('m'), t = +Q.get('t'), r = +(Q.get('r') || 0), p = Q.get('p'), mot = Q.get('mot'), c = +Q.get('c');
+  const def = findReg(m, t, r) || findReg(20, 1, 0.05) || findReg(20, 0.7, 0) || IDX.reglages[0];
+  if (mot && MI.has(mot)) st.pending = MI.get(mot);
+  if (c) st.pendingC = c;
+  await go(def.m, def.t, def.r, IDX.periods.includes(p) ? p : IDX.periods[0]);
+  if (Q.get('vue') === 'bulle' && mot && MI.has(mot)) openBubble(MI.get(mot), IDX.periods.includes(Q.get('bp')) ? Q.get('bp') : null);
+})();
+</script>
+</body>
+</html>

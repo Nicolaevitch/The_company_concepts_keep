@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.log
+*.npz
+*.npy
+*.bin
+*.model
+*.safetensors
+*.pt
+corpus/
+data/

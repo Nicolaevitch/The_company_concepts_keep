@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Résultats</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+  :root{
+    --ink-950:#1b1912; --ink-900:#242017; --ink-800:#332c1f;
+    --parchment:#e9e2d0; --parchment-dim:#a89f8a;
+    --gold:#c9a24b; --gold-dim:#8a7538; --rule:#4a4331;
+    --font-display:'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;
+    --font-mono:'IBM Plex Mono','SFMono-Regular',Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;background:var(--ink-950);color:var(--parchment);font-family:var(--font-mono);}
+  .wrap{max-width:1380px;margin:0 auto;padding:22px 24px 40px;}
+  h1{font-family:var(--font-display);font-weight:400;font-size:24px;margin:0;}
+  h1 i{color:var(--gold);}
+  .sub{font-size:10.5px;color:var(--parchment-dim);margin-top:5px;}
+  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;}
+  .nav{display:flex;gap:6px;flex-wrap:wrap;}
+  a.nav-a{color:var(--parchment-dim);font-size:10.5px;text-decoration:none;border:1px solid var(--rule);padding:7px 11px;text-transform:uppercase;letter-spacing:.04em;}
+  a.nav-a:hover{color:var(--gold);border-color:var(--gold-dim);}
+  .controls{display:flex;flex-direction:column;gap:7px;margin:16px 0 4px;}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+  .lbl{font-size:10px;color:var(--parchment-dim);letter-spacing:.05em;text-transform:uppercase;min-width:150px;}
+  .seg{display:flex;flex-wrap:wrap;}
+  .seg button{background:var(--ink-900);border:1px solid var(--rule);color:var(--parchment-dim);font-family:var(--font-mono);font-size:10.5px;padding:6px 9px;cursor:pointer;white-space:nowrap;margin:0 -1px -1px 0;}
+  .seg button:hover{color:var(--parchment);}
+  .seg button.on{color:var(--gold);border-color:var(--gold-dim);background:var(--ink-800);position:relative;}
+  .seg button[disabled]{opacity:.3;cursor:default;}
+  .tabs{display:flex;gap:0;margin-top:18px;border-bottom:1px solid var(--rule);}
+  .tabs button{background:none;border:none;border-bottom:2px solid transparent;color:var(--parchment-dim);font-family:var(--font-display);font-size:17px;padding:8px 16px 7px;cursor:pointer;}
+  .tabs button.on{color:var(--parchment);border-bottom-color:var(--gold);}
+  .tabs button:hover{color:var(--parchment);}
+  input[type=search], select{background:var(--ink-900);border:1px solid var(--rule);color:var(--parchment);font-family:var(--font-mono);font-size:11.5px;padding:6px 9px;outline:none;}
+  input[type=search]:focus, select:focus{border-color:var(--gold-dim);}
+  .btn{background:var(--ink-900);border:1px solid var(--rule);color:var(--parchment-dim);font-family:var(--font-mono);font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;padding:6px 10px;cursor:pointer;}
+  .btn:hover{border-color:var(--gold-dim);color:var(--gold);}
+  .count{font-size:10.5px;color:var(--parchment-dim);margin:10px 0 6px;}
+  .tablewrap{overflow-x:auto;border:1px solid var(--rule);background:var(--ink-900);}
+  table.t{width:100%;border-collapse:collapse;font-size:11px;}
+  table.t th{font-weight:400;color:var(--parchment-dim);font-size:9.5px;text-transform:uppercase;letter-spacing:.03em;padding:8px 7px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap;position:sticky;top:0;background:var(--ink-900);}
+  table.t th.s{cursor:pointer;}
+  table.t th.s:hover{color:var(--parchment);}
+  table.t th.on{color:var(--gold);}
+  table.t td{padding:6px 7px;border-bottom:1px solid rgba(74,67,49,.35);color:var(--parchment);text-align:right;vertical-align:middle;white-space:nowrap;}
+  table.t .l{text-align:left;}
+  table.t tr.row{cursor:pointer;}
+  table.t tr.row:hover td{background:var(--ink-800);}
+  table.t tr.open td{background:var(--ink-800);}
+  table.t td.w{font-family:var(--font-display);font-style:italic;font-size:13.5px;white-space:normal;min-width:180px;}
+  table.t td.dim{color:var(--parchment-dim);}
+  .sw{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle;}
+  .tag{display:inline-block;font-size:9px;text-transform:uppercase;letter-spacing:.04em;padding:1px 5px;border:1px solid var(--rule);color:var(--parchment-dim);margin-left:4px;}
+  .tag.n{color:#5fae6a;border-color:#3f6e46;}
+  .tag.d{color:#d1605e;border-color:#7a3c3a;}
+  .tag.i{color:#c9a24b;border-color:var(--gold-dim);}
+  .path{display:inline-flex;gap:2px;vertical-align:middle;}
+  .path span{display:inline-block;width:13px;height:13px;}
+  .path span.ch{outline:1px solid var(--parchment);outline-offset:-1px;}
+  .pos{color:#5fae6a;} .neg{color:#d1605e;}
+  a.go{color:var(--parchment-dim);text-decoration:none;border-bottom:1px dotted var(--gold-dim);}
+  a.go:hover{color:var(--gold);}
+  td.det{white-space:normal !important;text-align:left !important;padding:10px 14px 14px !important;background:var(--ink-950) !important;}
+  .det .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;}
+  .det h3{font-weight:400;font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--parchment-dim);margin:0 0 4px;}
+  .det .words{font-family:var(--font-display);font-style:italic;font-size:13px;color:var(--parchment);line-height:1.6;}
+  .det svg{display:block;width:100%;max-width:440px;height:auto;}
+  .det svg text{font-family:var(--font-mono);font-size:9px;fill:var(--parchment-dim);}
+  .note{color:var(--parchment-dim);font-size:10.5px;line-height:1.6;}
+  .fiche{border:1px solid var(--gold-dim);background:var(--ink-900);padding:14px 16px;margin:12px 0 4px;}
+  .fiche .big{font-family:var(--font-display);font-style:italic;font-size:24px;color:var(--parchment);}
+  .fiche .kpis{display:flex;gap:18px;flex-wrap:wrap;font-size:10.5px;color:var(--parchment-dim);margin:4px 0 10px;}
+  .fiche .kpis b{color:var(--parchment);font-weight:400;}
+  .fiche h3{font-weight:400;font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--parchment-dim);margin:14px 0 6px;}
+  .fiche .cols{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;}
+  .fiche .cols > div{overflow-x:auto;}
+  .fiche .stack{max-width:560px;}
+  .fiche table.m{max-width:760px;}
+  .fiche table.m{border-collapse:separate;border-spacing:2px;font-size:10.5px;width:100%;}
+  .fiche table.m th{font-weight:400;font-size:9px;color:var(--parchment-dim);text-align:center;}
+  .fiche table.m td{text-align:center;padding:3px 0;color:var(--parchment);}
+  .fiche table.m td.lab{text-align:left;white-space:nowrap;padding-right:6px;font-size:10.5px;}
+  .fiche table.m td.own{outline:1.5px solid var(--parchment);outline-offset:-1.5px;}
+  .fiche svg{display:block;width:100%;height:auto;}
+  .fiche svg text{font-family:var(--font-mono);font-size:9px;fill:var(--parchment-dim);}
+  .fiche .hubs{font-family:var(--font-display);font-style:italic;color:var(--parchment-dim);font-size:12px;}
+  @media (max-width:1000px){ .fiche .cols{grid-template-columns:1fr;} }
+  details.help{margin-top:14px;border:1px solid var(--rule);background:var(--ink-900);padding:8px 14px;}
+  details.help summary{cursor:pointer;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--parchment-dim);}
+  .more{margin-top:8px;}
+  @media (max-width:900px){ .lbl{min-width:0;width:100%;} .wrap{padding:16px;} }
+  select.selsrc{background:var(--ink-900);border:1px solid var(--gold-dim);color:var(--gold);font-family:var(--font-mono);font-size:11px;padding:5px 8px;outline:none;cursor:pointer;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Résultats : <i>clusters et bulles</i></h1>
+      <div class="sub" id="sub">chargement…</div>
+    </div>
+    <div class="nav"><a class="nav-a" href="graphe.html" id="lnkMap">Graphe</a><a class="nav-a" href="macro.html" id="lnkMacro">Vue macro</a><a class="nav-a" href="index.html" id="lnkHome">Accueil</a></div>
+  </div>
+
+  <div class="controls">
+    <div class="bar"><span class="lbl">Modèle</span><select id="selSrc" class="selsrc"></select></div>
+    <div class="bar"><span class="lbl">Membres reliés</span><div class="seg" id="segM"></div></div>
+    <div class="bar"><span class="lbl">Temps de Markov</span><div class="seg" id="segT"></div></div>
+    <div class="bar"><span class="lbl">Lien entre décennies</span><div class="seg" id="segR"></div></div>
+  </div>
+
+  <div class="tabs"><button data-v="cl" class="on">Clusters</button><button data-v="bu">Bulles</button></div>
+
+  <div id="paneCl">
+    <div class="controls">
+      <div class="bar"><span class="lbl">Statut</span><div class="seg" id="segStat">
+        <button data-v="tous" class="on">tous</button><button data-v="siecle">tout le siècle</button><button data-v="nouveau">nouveaux</button><button data-v="disparu">disparus</button><button data-v="intermittent">intermittents</button></div>
+        <select id="selDec"><option value="">toutes les décennies</option></select></div>
+      <div class="bar"><span class="lbl">Taille (bulles, au plus fort)</span><div class="seg" id="segMin"><button data-v="3" class="on">≥ 3</button><button data-v="10">≥ 10</button><button data-v="25">≥ 25</button></div></div>
+      <div class="bar"><span class="lbl">Renouvellement</span><div class="seg" id="segRen"><button data-v="renouvellement_coeur" class="on">cœur du vocabulaire</button><button data-v="renouvellement">tous les mots</button><button data-v="renouvellement_pondere">pondéré par les bulles</button></div></div>
+      <div class="bar"><span class="lbl">Chercher</span><input type="search" id="qCl" placeholder="une bulle ou un hub, ex. roi"><button class="btn" id="csvCl">Exporter en CSV</button></div>
+    </div>
+    <div id="ficheCl"></div>
+    <div class="count" id="countCl"></div>
+    <div class="tablewrap"><table class="t" id="tabCl"></table></div>
+    <div class="more"><button class="btn" id="moreCl">Afficher plus</button></div>
+  </div>
+
+  <div id="paneBu" style="display:none">
+    <div class="controls">
+      <div class="bar"><span class="lbl">Afficher</span><div class="seg" id="segBu"><button data-v="change" class="on">bulles qui changent de cluster</button><button data-v="toutes">toutes</button><button data-v="stables">jamais de changement</button></div>
+        <select id="selDecB"><option value="">toutes les décennies</option></select></div>
+      <div class="bar"><span class="lbl">Chercher</span><input type="search" id="qBu" placeholder="une bulle, ex. citoyen"><button class="btn" id="csvBu">Exporter en CSV</button></div>
+    </div>
+    <div class="count" id="countBu"></div>
+    <div class="tablewrap"><table class="t" id="tabBu"></table></div>
+    <div class="more"><button class="btn" id="moreBu">Afficher plus</button></div>
+  </div>
+
+  <details class="help"><summary>Explications des mesures</summary>
+    <p class="note">Les résultats portent sur un réglage où les décennies sont reliées (étape 12) : un cluster garde son numéro sur tout le siècle. Les moyennes d'un cluster sont prises sur les décennies où il existe.</p>
+    <p class="note">Densité : cohésion du cluster, c'est-à-dire la centralité moyenne de ses bulles (probabilité qu'un pas du marcheur parti d'une bulle arrive sur une autre bulle du cluster). Δ densité : dernière valeur moins première.</p>
+    <p class="note">Stabilité d'un cluster : part de ses bulles d'une décennie qui y sont encore à la décennie suivante (moyenne des transitions). Stabilité d'une bulle : part des transitions où elle reste dans le même cluster.</p>
+    <p class="note">Renouvellement : 1 − Jaccard entre le vocabulaire du cluster à une décennie et à la précédente, en moyenne. Cœur du vocabulaire : seulement les mots portés par au moins 2 bulles du cluster, ce qui écarte les voisins périphériques ; c'est la mesure la plus lisible. Tous les mots : tout le vocabulaire. Pondéré : chaque mot compte autant que le nombre de bulles qui le portent.</p>
+    <p class="note">Avec une décennie choisie, le tableau donne pour chaque cluster les valeurs de cette décennie et les moyennes du siècle (colonnes « siècle », plus pâles). Densité : valeur de la décennie, et Δ par rapport à la décennie précédente (N−1). Stabilité : part des bulles de N−1 encore dans le cluster. Renouvellement : vocabulaire de la décennie comparé à N−1. Pour la première décennie, il n'y a pas de N−1.</p>
+    <p class="note">Statut. Nouveau : absent à la première décennie étudiée. Disparu : absent à la dernière. Intermittent : absent une ou plusieurs décennies entre sa première et sa dernière apparition. Avec une décennie choisie, « nouveaux » garde les clusters apparus à cette décennie et « disparus » ceux dont c'est la dernière.</p>
+    <p class="note">Mesures de la bulle elle-même (étape 1). Densité : part des voisins de chaque membre qui sont aussi dans la bulle. Stabilité des voisins : nombre moyen de décennies (sur 10) où ses voisins sont dans la bulle. Renouvellement : 1 − Jaccard avec N−1 ; z : écart au renouvellement de tous les mots étudiés à la même transition (positif = la bulle change plus que les autres). Stabilité du rattachement : part des transitions où la bulle reste dans le même cluster.</p>
+    <p class="note">Parcours d'une bulle : son cluster à chaque décennie (une couleur par cluster, comme sur la carte) ; les cases encadrées marquent un changement. Hub (top 3) : nombre de décennies où la bulle est parmi les 3 plus centrales d'un cluster d'au moins 10 bulles.</p>
+  </details>
+</div>
+
+<script>
+const Q = new URLSearchParams(location.search);
+const BASE = (Q.get('base') || '.').replace(/\/$/, '') + '/';
+const PAL = ['#c9a24b','#4f8fd6','#5fae6a','#e5883a','#b07cc6','#d1605e','#4fb3b3','#a3965c','#7d9be0','#c47aa0','#8fbf5a','#d4b483','#5f9e8f','#c9785a'];
+const col = id => PAL[(id - 1) % PAL.length], col_ = col;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pc = v => v == null ? '–' : (100 * v).toFixed(1) + ' %';
+const f3 = v => v == null ? '–' : v.toFixed(3);
+let IDX = null, R = null, P = [], BULLES = null;
+// ---- modèle choisi (data/sources.json) : chaque modèle a ses propres données, jamais mélangées
+let SRC = null, SRCS = [], DATA = 'data/';
+async function loadSources(){
+  try { const r = await fetch(BASE + 'data/sources.json'); SRCS = r.ok ? await r.json() : []; } catch (e) { SRCS = []; }
+  const s = SRCS.find(x => x.id === Q.get('src')) || SRCS[0];
+  if (s) { SRC = s.id; DATA = 'data/' + s.id + '/'; }
+  const sel = document.getElementById('selSrc');
+  if (sel) {
+    sel.innerHTML = SRCS.map(x => `<option value="${x.id}" ${x.id === SRC ? 'selected' : ''}>${x.libelle}</option>`).join('');
+    sel.onchange = () => { const u = new URLSearchParams(location.search); u.set('src', sel.value); ['c', 'mot'].forEach(k => u.delete(k)); location.search = u.toString(); };
+  }
+}
+
+const cache = new Map();
+const st = {m: null, t: null, r: null, tab: 'cl', stat: 'tous', dec: '', min: 3, ren: 'renouvellement_coeur', qc: '', sortC: ['taille_max', -1],
+            bu: 'change', qb: '', sortB: ['n_changements', -1], nC: 60, nB: 100, openC: null, openB: null};
+const regs = () => IDX.reglages.filter(x => x.r > 0);
+const reg = () => regs().find(x => x.m === st.m && x.t === st.t && x.r === st.r);
+
+async function load(){
+  const g = reg(); if (!g) return;
+  if (!cache.has(g.nom)) {
+    d3.select('#sub').text('chargement…');
+    try { const r = await fetch(BASE + DATA + g.nom + '/resultats.json'); if (!r.ok) throw 0; cache.set(g.nom, await r.json()); }
+    catch (e) { d3.select('#sub').html(`resultats.json introuvable pour ${esc(g.nom)} : lancer etape_3_web.py`); return; }
+  }
+  R = cache.get(g.nom); P = R.periods;
+  if (Q.get('mot') && !st.qc && !st.qb) { st.qc = st.qb = Q.get('mot'); d3.select('#qCl').property('value', st.qc); d3.select('#qBu').property('value', st.qb); }
+  R.byId = new Map(R.clusters.map(c => [c.cluster, c]));
+  d3.selectAll('#selDec, #selDecB').selectAll('option.p').data(P).join('option').attr('class', 'p').attr('value', d => d).text(d => d);
+  if (!BULLES) { try { const r = await fetch(BASE + DATA + 'bulles.json'); BULLES = r.ok ? await r.json() : {}; } catch (e) { BULLES = {}; } }
+  render();
+}
+
+function syncControls(){
+  const set = (sel, test) => d3.selectAll(sel + ' button').classed('on', function(){ return test(this.dataset.v); });
+  set('#segM', v => +v === st.m); set('#segT', v => +v === st.t); set('#segR', v => +v === st.r);
+  d3.selectAll('#segT button').attr('disabled', function(){ return regs().some(x => x.m === st.m && x.t === +this.dataset.v) ? null : ''; });
+  d3.selectAll('#segR button').attr('disabled', function(){ return regs().some(x => x.m === st.m && x.t === st.t && x.r === +this.dataset.v) ? null : ''; });
+  set('#segStat', v => v === st.stat); set('#segMin', v => +v === st.min); set('#segRen', v => v === st.ren); set('#segBu', v => v === st.bu);
+  d3.selectAll('.tabs button').classed('on', function(){ return this.dataset.v === st.tab; });
+  d3.select('#paneCl').style('display', st.tab === 'cl' ? null : 'none');
+  d3.select('#paneBu').style('display', st.tab === 'bu' ? null : 'none');
+  const q = `m=${st.m}&t=${st.t}&r=${st.r}&src=${SRC}`;
+  d3.select('#lnkMap').attr('href', 'graphe.html?' + q); d3.select('#lnkMacro').attr('href', 'macro.html?' + q);
+  d3.select('#lnkHome').attr('href', 'index.html?src=' + SRC);
+  d3.select('#selDec').property('value', st.dec); d3.select('#selDecB').property('value', st.dec);
+  const u = new URLSearchParams(location.search); u.set('m', st.m); u.set('t', st.t); u.set('r', st.r); u.set('onglet', st.tab);
+  history.replaceState(null, '', '?' + u.toString());
+}
+
+function render(){
+  syncControls();
+  if (!R) return;
+  d3.select('#sub').text(`${IDX.source} · ${st.m} membres reliés · temps de Markov ${st.t} · décennies reliées (r = ${st.r}) · ${R.clusters.length} clusters, ${R.bulles.length} bulles`);
+  if (st.tab === 'cl') renderClusters(); else renderBulles();
+}
+
+// ---------------------------------------------------------------- clusters
+const REN_LIST = {renouvellement_coeur: 'renouvellements_coeur', renouvellement: 'renouvellements', renouvellement_pondere: 'renouvellements_ponderes'};
+const signed = v => v == null ? '–' : (v > 0 ? '+' : '') + v.toFixed(3);
+const clsDelta = v => v == null ? '' : v > 0.005 ? 'pos' : v < -0.005 ? 'neg' : '';
+function colsC(){
+  const base = [{k: 'cluster', t: 'cluster', l: true}, {k: 'hubs', t: 'hubs récurrents', l: true, nos: true},
+                {k: 'tailles', t: 'taille, décennie par décennie', l: true, nos: true}, {k: 'n_decennies', t: 'décennies'}];
+  const end = [{k: 'carte', t: '', nos: true}];
+  if (!st.dec) return base.concat([
+    {k: 'taille_max', t: 'taille max'}, {k: 'densite', t: 'densité', f: f3}, {k: 'delta_dens', t: 'Δ densité<br>début → fin', f: signed, d: true},
+    {k: 'stabilite', t: 'stabilité', f: pc}, {k: 'ren', t: 'renouvellement', f: pc}], end);
+  const d = st.dec.slice(0, 4);
+  return base.concat([
+    {k: 'taille_d', t: `taille<br>${d}`}, {k: 'taille_max', t: 'taille max<br>siècle', sc: true},
+    {k: 'dens_d', t: `densité<br>${d}`, f: f3}, {k: 'dd_prev', t: 'Δ densité<br>vs N−1', f: signed, d: true}, {k: 'densite', t: 'densité<br>siècle', f: f3, sc: true},
+    {k: 'stab_d', t: `stabilité<br>${d} vs N−1`, f: pc}, {k: 'stabilite', t: 'stabilité<br>siècle', f: pc, sc: true},
+    {k: 'ren_d', t: `renouvellement<br>${d} vs N−1`, f: pc}, {k: 'ren', t: 'renouvellement<br>siècle', f: pc, sc: true}], end);
+}
+// quand on choisit une décennie, le tri passe à la valeur de la décennie (et inversement)
+const TO_DEC = {taille_max: 'taille_d', densite: 'dens_d', delta_dens: 'dd_prev', stabilite: 'stab_d', ren: 'ren_d'};
+const TO_SIE = Object.fromEntries(Object.entries(TO_DEC).map(([a, b]) => [b, a]));
+function filteredClusters(){
+  const q = st.qc.trim().toLowerCase();
+  const fb = findBulle(q);
+  const k = st.dec ? P.indexOf(st.dec) : -1;
+  return R.clusters.filter(c => fb || c.taille_max >= st.min).filter(c => {
+    if (st.stat === 'siecle') return c.n_decennies === P.length && (!st.dec || c.tailles[k] > 0);
+    if (st.stat === 'nouveau') return c.nouveau && (!st.dec || c.premiere === st.dec);
+    if (st.stat === 'disparu') return c.disparu && (!st.dec || c.derniere === st.dec);
+    if (st.stat === 'intermittent') return c.intermittent && (!st.dec || c.tailles[k] > 0);
+    return !st.dec || c.tailles[k] > 0;
+  }).filter(c => {
+    if (!q) return true;
+    if (fb) return fb.clusters.includes(c.cluster);          // les clusters où la bulle a été rattachée
+    return String(c.cluster) === q || c.hubs.some(h => h.toLowerCase() === q) || c.hubs.some(h => h.toLowerCase().startsWith(q));
+  }).map(c => {
+    const o = {...c, delta_dens: c.densite_fin != null && c.densite_debut != null ? c.densite_fin - c.densite_debut : null, ren: c[st.ren]};
+    if (k >= 0) {
+      const dens = c.densites || [], prev = k > 0 ? dens[k - 1] : null;
+      Object.assign(o, {taille_d: c.tailles[k], dens_d: dens[k] ?? null, dd_prev: dens[k] != null && prev != null ? dens[k] - prev : null,
+        stab_d: (c.stabilites || [])[k] ?? null, ren_d: (c[REN_LIST[st.ren]] || [])[k] ?? null});
+    }
+    return o;
+  });
+}
+function sortRows(rows, [k, dir]){
+  return rows.sort((a, b) => { const x = a[k], y = b[k]; if (x == null) return 1; if (y == null) return -1; return (x < y ? -1 : x > y ? 1 : 0) * dir; });
+}
+function bars(sizes, id){
+  const mx = d3.max(sizes) || 1, kd = st.dec ? P.indexOf(st.dec) : -1;
+  return `<span class="path" style="align-items:flex-end;height:18px">${sizes.map((x, k) =>
+    `<span title="${P[k]} : ${x} bulles" style="width:8px;height:${x ? 2 + 16 * x / mx : 1}px;background:${x ? col(id) : 'var(--rule)'};${k === kd ? 'outline:1px solid var(--parchment);outline-offset:1px;' : ''}"></span>`).join('')}</span>`;
+}
+function findBulle(q){ q = (q || '').trim().toLowerCase(); return q ? R.bulles.find(b => b.bulle.toLowerCase() === q) : null; }
+function renderClusters(){
+  const cols = colsC();
+  const rows = sortRows(filteredClusters(), st.sortC);
+  const fb = findBulle(st.qc);
+  if (fb) renderFiche(d3.select('#ficheCl'), fb); else d3.select('#ficheCl').html('');
+  const k = st.dec ? P.indexOf(st.dec) : -1;
+  d3.select('#countCl').text((fb ? `${rows.length} cluster${rows.length > 1 ? 's' : ''} où la bulle « ${fb.bulle} » a été rattachée` :
+    `${rows.length} clusters` + (st.qc.trim() ? ` dont un hub récurrent est ou commence par « ${st.qc.trim()} »` : '')) +
+    (st.dec ? ` · valeurs de ${st.dec}` + (k > 0 ? ` comparées à ${P[k - 1]} (N−1)` : ' (première décennie : pas de N−1)') + ', et moyennes du siècle' : '') +
+    (rows.length > st.nC ? ` (les ${st.nC} premiers affichés)` : ''));
+  d3.select('#moreCl').style('display', rows.length > st.nC ? null : 'none');
+  const tab = d3.select('#tabCl');
+  tab.html(`<tr>${cols.map(c => `<th class="${c.l ? 'l' : ''} ${c.nos ? '' : 's'} ${st.sortC[0] === c.k ? 'on' : ''}" data-k="${c.k}" ${c.sc ? 'style="color:var(--gold-dim)"' : ''}>${c.t}${st.sortC[0] === c.k ? (st.sortC[1] > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr>` +
+    rows.slice(0, st.nC).map(c => {
+      const tags = (c.nouveau ? `<span class="tag n">nouveau ${c.premiere.slice(0, 4)}</span>` : '') + (c.disparu ? `<span class="tag d">disparu après ${c.derniere.slice(0, 4)}</span>` : '') + (c.intermittent ? '<span class="tag i">intermittent</span>' : '');
+      const cell = col => {
+        if (col.k === 'cluster') return `<td class="l"><span class="sw" style="background:${col_(c.cluster)}"></span>#${c.cluster}${tags}</td>`;
+        if (col.k === 'hubs') return `<td class="l w">${c.hubs.slice(0, 5).map(esc).join(', ')}</td>`;
+        if (col.k === 'tailles') return `<td class="l">${bars(c.tailles, c.cluster)}</td>`;
+        if (col.k === 'carte') return `<td><a class="go" href="graphe.html?m=${st.m}&t=${st.t}&r=${st.r}&p=${st.dec || c.premiere}&c=${c.cluster}" onclick="event.stopPropagation()">carte ↗</a></td>`;
+        const v = c[col.k];
+        return `<td class="${col.d ? clsDelta(v) : ''} ${col.sc ? 'dim' : ''}">${col.f ? col.f(v) : (v ?? '–')}</td>`;
+      };
+      return `<tr class="row ${st.openC === c.cluster ? 'open' : ''}" data-c="${c.cluster}">${cols.map(cell).join('')}</tr>` +
+        (st.openC === c.cluster ? `<tr><td class="det" colspan="${cols.length}">${detailCluster(c)}</td></tr>` : '');
+    }).join(''));
+  tab.selectAll('th.s').on('click', function(){ const kk = this.dataset.k; st.sortC = [kk, st.sortC[0] === kk ? -st.sortC[1] : -1]; renderClusters(); });
+  tab.selectAll('tr.row').on('click', function(){ const c = +this.dataset.c; st.openC = st.openC === c ? null : c; renderClusters(); });
+  tab.selectAll('.spark').each(function(){ spark(this, JSON.parse(this.dataset.v), this.dataset.f, this.dataset.c); });
+}
+function detailCluster(c){
+  const ren = c[REN_LIST[st.ren]] || c.renouvellements;
+  const moves = R.bulles.filter(b => b.changements.some(([p, a, z]) => a === c.cluster || z === c.cluster));
+  const into = moves.filter(b => b.changements.some(x => x[2] === c.cluster)).map(b => b.bulle);
+  const out = moves.filter(b => b.changements.some(x => x[1] === c.cluster)).map(b => b.bulle);
+  return `<div class="det"><div class="grid">
+    <div><h3>Densité, décennie par décennie</h3><div class="spark" data-v='${JSON.stringify(c.densites)}' data-f="d" data-c="${col(c.cluster)}"></div></div>
+    <div><h3>Renouvellement (${{renouvellement: 'tous les mots', renouvellement_coeur: 'cœur du vocabulaire', renouvellement_pondere: 'pondéré par les bulles'}[st.ren]})</h3><div class="spark" data-v='${JSON.stringify(ren)}' data-f="p" data-c="${col(c.cluster)}"></div></div>
+    <div><h3>Hubs récurrents</h3><div class="words">${c.hubs.map(esc).join(', ') || '–'}</div>
+      <h3 style="margin-top:10px">Bulles entrées au fil du siècle</h3><div class="words">${into.map(esc).join(', ') || '–'}</div>
+      <h3 style="margin-top:10px">Bulles sorties</h3><div class="words">${out.map(esc).join(', ') || '–'}</div></div>
+  </div></div>`;
+}
+function spark(el, vals, f, c){
+  const Wd = 320, Hd = 82, m = {l: 40, r: 8, t: 8, b: 16};
+  const x = d3.scalePoint().domain(d3.range(P.length)).range([m.l, Wd - m.r]).padding(0.2);
+  const v = vals.filter(d => d != null); if (!v.length) { el.innerHTML = '<span class="note">–</span>'; return; }
+  const [lo, hi] = d3.extent(v), pad = (hi - lo) * 0.15 || 0.01;
+  const y = d3.scaleLinear().domain([lo - pad, hi + pad]).nice().range([Hd - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${Wd} ${Hd}`);
+  y.ticks(3).forEach(t => { svg.append('line').attr('x1', m.l).attr('x2', Wd - m.r).attr('y1', y(t)).attr('y2', y(t)).attr('stroke', '#4a4331').attr('stroke-width', .5);
+    svg.append('text').attr('x', m.l - 5).attr('y', y(t) + 3).attr('text-anchor', 'end').text(f === 'p' ? Math.round(100 * t) + ' %' : t.toFixed(y.domain()[1] - y.domain()[0] < 0.1 ? 3 : 2)); });
+  const pts = vals.map((d, i) => [i, d]);
+  svg.append('path').attr('d', d3.line().defined(d => d[1] != null).x(d => x(d[0])).y(d => y(d[1]))(pts)).attr('fill', 'none').attr('stroke', c).attr('stroke-width', 1.8);
+  svg.append('g').selectAll('circle').data(pts.filter(d => d[1] != null)).join('circle').attr('cx', d => x(d[0])).attr('cy', d => y(d[1])).attr('r', 2.4).attr('fill', c);
+  P.forEach((p, i) => svg.append('text').attr('x', x(i)).attr('y', Hd - 3).attr('text-anchor', 'middle').text(p.slice(2, 4)));
+}
+
+// ---------------------------------------------------------------- bulles
+const signedZ = v => v == null ? '–' : (v > 0 ? '+' : '') + v.toFixed(2);
+function colsB(){
+  const base = [{k: 'bulle', t: 'bulle', l: true}, {k: 'clusters', t: 'parcours (cluster à chaque décennie)', l: true, nos: true}];
+  const end = [{k: 'hub_top3', t: 'hub (top 3)<br>décennies'}, {k: 'carte', t: '', nos: true}];
+  if (!st.dec) return base.concat([
+    {k: 'n_changements', t: 'changements<br>de cluster'}, {k: 'n_clusters_distincts', t: 'clusters<br>distincts'},
+    {k: 'stabilite', t: 'stabilité du<br>rattachement', f: pc}, {k: 'cluster_principal', t: 'cluster principal', l: true},
+    {k: 'b_dens', t: 'densité<br>de la bulle', f: f3}, {k: 'b_stab', t: 'stabilité<br>des voisins', f: pc},
+    {k: 'b_ren', t: 'renouvellement<br>de la bulle', f: pc}, {k: 'b_z', t: 'z<br>renouvellement', f: signedZ, d: true},
+    {k: 'centralite', t: 'centralité<br>dans le cluster', f: f3}], end);
+  const d = st.dec.slice(0, 4);
+  return base.concat([
+    {k: 'cl_d', t: `cluster<br>${d}`, l: true}, {k: 'chg_d', t: `change de<br>cluster en ${d}`},
+    {k: 'b_dens_d', t: `densité<br>${d}`, f: f3}, {k: 'b_dens', t: 'densité<br>siècle', f: f3, sc: true},
+    {k: 'b_stab_d', t: `stabilité des<br>voisins ${d}`, f: pc}, {k: 'b_stab', t: 'stabilité<br>siècle', f: pc, sc: true},
+    {k: 'b_ren_d', t: `renouvellement<br>${d} vs N−1`, f: pc}, {k: 'b_ren', t: 'renouvellement<br>siècle', f: pc, sc: true},
+    {k: 'b_z_d', t: `z<br>${d}`, f: signedZ, d: true}, {k: 'cent_d', t: `centralité<br>${d}`, f: f3}], end);
+}
+const TO_DEC_B = {n_changements: 'chg_d', b_dens: 'b_dens_d', b_stab: 'b_stab_d', b_ren: 'b_ren_d', b_z: 'b_z_d', centralite: 'cent_d'};
+const TO_SIE_B = Object.fromEntries(Object.entries(TO_DEC_B).map(([a, b]) => [b, a]));
+function parcours(seq){
+  const kd = st.dec ? P.indexOf(st.dec) : -1;
+  return `<span class="path">${seq.map((c, k) => c == null ? `<span title="${P[k]} : absente" style="background:var(--rule)"></span>` :
+    `<span class="${k > 0 && seq[k - 1] != null && seq[k - 1] !== c ? 'ch' : ''}" title="${P[k]} : #${c} ${esc((R.byId.get(c) || {hubs: []}).hubs.slice(0, 3).join(', '))}" style="background:${col(c)};${k === kd ? 'outline:2px solid var(--gold);outline-offset:1px;' : ''}"></span>`).join('')}</span>`;
+}
+function bulleRows(){
+  const q = st.qb.trim().toLowerCase(), k = st.dec ? P.indexOf(st.dec) : -1;
+  return R.bulles.map(b => {
+    const x = (BULLES || {})[b.bulle] || {densites: [], stabilites: [], renouvellements: [], zs: []};
+    const o = {...b, b_dens: x.densite, b_stab: x.stabilite, b_ren: x.renouvellement, b_z: x.z};
+    if (k >= 0) Object.assign(o, {cl_d: b.clusters[k], chg_d: b.changements.some(c => c[0] === st.dec) ? 1 : 0,
+      b_dens_d: x.densites[k], b_stab_d: x.stabilites[k], b_ren_d: x.renouvellements[k], b_z_d: x.zs[k], cent_d: b.centralites[k]});
+    return o;
+  }).filter(b => {
+    const ch = st.dec ? b.chg_d : b.n_changements > 0;
+    return st.bu === 'toutes' || (st.bu === 'change' ? ch : !ch);
+  }).filter(b => !q || b.bulle.toLowerCase().includes(q));
+}
+function renderBulles(){
+  const cols = colsB();
+  const rows = sortRows(bulleRows(), st.sortB);
+  const nch = st.dec ? R.bulles.filter(b => b.changements.some(c => c[0] === st.dec)).length : R.bulles.filter(b => b.n_changements > 0).length;
+  d3.select('#countBu').text(`${rows.length} bulles` + (rows.length > st.nB ? ` (les ${st.nB} premières affichées)` : '') +
+    (st.dec ? ` · ${nch} des ${R.bulles.length} bulles changent de cluster en ${st.dec} · valeurs de la décennie (comparées à N−1) et du siècle`
+            : ` · ${nch} des ${R.bulles.length} bulles changent au moins une fois de cluster`));
+  d3.select('#moreBu').style('display', rows.length > st.nB ? null : 'none');
+  const tab = d3.select('#tabBu');
+  tab.html(`<tr>${cols.map(c => `<th class="${c.l ? 'l' : ''} ${c.nos ? '' : 's'} ${st.sortB[0] === c.k ? 'on' : ''}" data-k="${c.k}" ${c.sc ? 'style="color:var(--gold-dim)"' : ''}>${c.t}${st.sortB[0] === c.k ? (st.sortB[1] > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr>` +
+    rows.slice(0, st.nB).map(b => {
+      const first = st.dec || (b.changements.length ? b.changements[0][0] : P[0]);
+      const cell = c => {
+        if (c.k === 'bulle') return `<td class="l w" style="min-width:110px">${esc(b.bulle)}</td>`;
+        if (c.k === 'clusters') return `<td class="l">${parcours(b.clusters)}</td>`;
+        if (c.k === 'cluster_principal' || c.k === 'cl_d') { const id = b[c.k]; return id == null ? '<td class="l">–</td>' :
+          `<td class="l"><span class="sw" style="background:${col(id)}"></span>#${id} <span style="font-family:var(--font-display);font-style:italic;font-size:12.5px;color:var(--parchment-dim)">${esc((R.byId.get(id) || {hubs: []}).hubs.slice(0, 3).join(', '))}</span></td>`; }
+        if (c.k === 'chg_d') { const ch = b.changements.find(x => x[0] === st.dec); return `<td>${ch ? `<span class="tag i">#${ch[1]} → #${ch[2]}</span>` : '–'}</td>`; }
+        if (c.k === 'carte') return `<td><a class="go" href="graphe.html?m=${st.m}&t=${st.t}&r=${st.r}&p=${first}&mot=${encodeURIComponent(b.bulle)}" onclick="event.stopPropagation()">carte ↗</a></td>`;
+        const v = b[c.k];
+        return `<td class="${c.d ? (v == null ? '' : v > 0.5 ? 'pos' : v < -0.5 ? 'neg' : '') : ''} ${c.sc ? 'dim' : ''}">${c.f ? c.f(v) : (v ?? '–')}</td>`;
+      };
+      return `<tr class="row ${st.openB === b.bulle ? 'open' : ''}" data-b="${esc(b.bulle)}">${cols.map(cell).join('')}</tr>` +
+        (st.openB === b.bulle ? `<tr><td class="det" colspan="${cols.length}"><div class="fiche-slot" data-b="${esc(b.bulle)}"></div></td></tr>` : '');
+    }).join(''));
+  tab.selectAll('.fiche-slot').each(function(){ renderFiche(d3.select(this), R.bulles.find(x => x.bulle === this.dataset.b)); });
+  tab.selectAll('th.s').on('click', function(){ const k = this.dataset.k; st.sortB = [k, st.sortB[0] === k ? -st.sortB[1] : -1]; renderBulles(); });
+  tab.selectAll('tr.row').on('click', function(){ const b = this.dataset.b; st.openB = st.openB === b ? null : b; renderBulles(); });
+}
+function detailBulle(b){
+  const lab = c => `<span class="sw" style="background:${col(c)}"></span>#${c} <i style="font-family:var(--font-display);color:var(--parchment-dim)">${esc((R.byId.get(c) || {hubs: []}).hubs.slice(0, 4).join(', '))}</i>`;
+  return `<div class="det"><div class="grid">
+    <div><h3>Changements de cluster</h3>${b.changements.length ? b.changements.map(([p, a, z]) =>
+      `<div class="note" style="color:var(--parchment)">${p} : ${lab(a)} → ${lab(z)}</div>`).join('') : '<div class="note">aucun : la bulle reste dans le même cluster tout le siècle</div>'}</div>
+    <div><h3>Densité (centralité dans son cluster), décennie par décennie</h3><div class="spark" data-v='${JSON.stringify(b.centralites)}' data-f="d" data-c="${col(b.cluster_principal)}"></div></div>
+  </div></div>`;
+}
+
+// ---------------------------------------------------------------- fiche d'une bulle : rattachements et liens vers les clusters
+async function getLiens(){
+  if (!R.liens) { try { const r = await fetch(BASE + DATA + reg().nom + '/liens_bulles.json'); R.liens = r.ok ? await r.json() : null; } catch (e) { R.liens = null; } }
+  return R.liens;
+}
+const hubsOf = c => (R.byId.get(c) || {hubs: []}).hubs;
+const labC = (c, n = 3) => `<span class="sw" style="background:${col(c)}"></span>#${c} <span class="hubs">${esc(hubsOf(c).slice(0, n).join(', '))}</span>`;
+async function renderFiche(el, b){
+  const bx = (BULLES || {})[b.bulle] || {densites: [], renouvellements: [], stabilites: []};
+  const Lall = await getLiens();
+  const L = Lall ? (Lall[b.bulle] || []) : null;
+  const k0 = P.length;
+  let html = `<div class="fiche"><div class="big">${esc(b.bulle)}</div>
+    <div class="kpis"><span>changements de cluster <b>${b.n_changements}</b></span><span>clusters traversés <b>${b.n_clusters_distincts}</b></span>
+    <span>stabilité du rattachement <b>${pc(b.stabilite)}</b></span><span>centralité moyenne <b>${f3(b.centralite)}</b></span>
+    <span>densité de la bulle <b>${f3(bx.densite)}</b></span><span>stabilité de ses voisins <b>${pc(bx.stabilite)}</b></span><span>renouvellement de la bulle <b>${pc(bx.renouvellement)}</b></span><span>hub (top 3) <b>${b.hub_top3} décennie${b.hub_top3 > 1 ? 's' : ''}</b></span>
+    <a class="go" href="graphe.html?m=${st.m}&t=${st.t}&r=${st.r}&p=${P[0]}&mot=${encodeURIComponent(b.bulle)}">carte ↗</a></div>`;
+  if (!L) { el.html(html + `<p class="note">liens_bulles.json introuvable : rerelancer etape_3_web.py.</p></div>`); return; }
+  // clusters à montrer : les siens, et ceux qui reçoivent au moins 5 % de ses liens à une décennie
+  const best = new Map();
+  L.forEach(lst => (lst || []).forEach(([c, s]) => best.set(c, Math.max(best.get(c) || 0, s))));
+  const keep = [...best].filter(([c, s]) => s >= 0.05 || b.clusters.includes(c)).sort((x, y) => y[1] - x[1]).slice(0, 9).map(x => x[0]);
+  const share = (k, c) => { const x = (L[k] || []).find(z => z[0] === c); return x ? x[1] : 0; };
+  html += `<div class="cols"><div>
+    <h3>Rattachement, décennie par décennie</h3>
+    <table class="t" style="background:none"><tr><th class="l">décennie</th><th class="l">cluster de la bulle</th><th>liens dans son cluster</th><th class="l">premier autre cluster</th><th>centralité</th><th>densité bulle</th><th>renouv. bulle</th></tr>
+    ${P.map((p, k) => { const c = b.clusters[k]; if (c == null) return `<tr><td class="l">${p}</td><td class="l dim" colspan="4">absente</td></tr>`;
+      const other = (L[k] || []).filter(z => z[0] !== c).sort((x, y) => y[1] - x[1])[0];
+      const ch = k > 0 && b.clusters[k - 1] != null && b.clusters[k - 1] !== c;
+      return `<tr><td class="l">${p}${ch ? ' <span class="tag i">change</span>' : ''}</td><td class="l">${labC(c)}</td><td>${pc(share(k, c))}</td>
+        <td class="l">${other ? labC(other[0], 2) + ` <span class="dim">${pc(other[1])}</span>` : '–'}</td><td>${f3(b.centralites[k])}</td><td>${f3(bx.densites[k])}</td><td>${pc(bx.renouvellements[k])}</td></tr>`; }).join('')}</table>
+  </div><div>
+    <h3>Part de ses liens vers chaque cluster</h3><div class="stack"></div>
+    <table class="m"><tr><th></th>${P.map(p => `<th>${p.slice(2, 4)}</th>`).join('')}</tr>
+    ${keep.map(c => `<tr><td class="lab">${labC(c, 2)}</td>${P.map((p, k) => { const v = share(k, c);
+      return `<td class="${b.clusters[k] === c ? 'own' : ''}" style="background:${v ? d3.color(col(c)).copy({opacity: 0.15 + 0.85 * Math.min(1, v / 0.6)}) : 'transparent'};color:${v >= 0.35 ? '#1b1912' : 'var(--parchment)'}">${v ? Math.round(100 * v) : '·'}</td>`; }).join('')}</tr>`).join('')}</table>
+    <p class="note">En % de la proximité de la bulle (somme, sur ses mots partagés, de 1 / nombre de bulles qui portent le mot) ; case encadrée : le cluster de la bulle à cette décennie. Le reste va à des clusters plus petits, regroupés en gris dans le graphique.</p>
+  </div></div></div>`;
+  el.html(html);
+  // barres empilées : une par décennie
+  const Wd = 420, Hd = 150, m = {l: 30, r: 6, t: 6, b: 16};
+  const x = d3.scaleBand().domain(d3.range(k0)).range([m.l, Wd - m.r]).padding(0.22), y = d3.scaleLinear().domain([0, 1]).range([Hd - m.b, m.t]);
+  const svg = el.select('.stack').append('svg').attr('viewBox', `0 0 ${Wd} ${Hd}`);
+  [0, .5, 1].forEach(t => svg.append('text').attr('x', m.l - 4).attr('y', y(t) + 3).attr('text-anchor', 'end').text(100 * t + ' %'));
+  P.forEach((p, k) => {
+    let acc = 0;
+    keep.forEach(c => { const v = share(k, c); if (!v) return;
+      svg.append('rect').attr('x', x(k)).attr('width', x.bandwidth()).attr('y', y(acc + v)).attr('height', y(acc) - y(acc + v))
+        .attr('fill', col(c)).attr('stroke', b.clusters[k] === c ? '#e9e2d0' : '#1b1912').attr('stroke-width', b.clusters[k] === c ? 1.5 : 0.5)
+        .append('title').text(`${p} · #${c} ${hubsOf(c).slice(0, 3).join(', ')} : ${(100 * v).toFixed(1)} %`);
+      acc += v; });
+    if (acc < 0.999) svg.append('rect').attr('x', x(k)).attr('width', x.bandwidth()).attr('y', y(1)).attr('height', y(acc) - y(1)).attr('fill', '#4a4331')
+      .append('title').text(`${p} · autres clusters : ${(100 * (1 - acc)).toFixed(1)} %`);
+    svg.append('text').attr('x', x(k) + x.bandwidth() / 2).attr('y', Hd - 4).attr('text-anchor', 'middle').text(p.slice(2, 4));
+  });
+}
+
+// ---------------------------------------------------------------- export CSV
+function csv(rows, cols, name){
+  const lines = [cols.map(c => c[1]).join(';')].concat(rows.map(r => cols.map(([k]) => { let v = r[k]; if (Array.isArray(v)) v = v.join('|'); return v == null ? '' : String(v).replace(/;/g, ','); }).join(';')));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], {type: 'text/csv;charset=utf-8'}));
+  a.download = name; a.click();
+}
+
+(async function init(){
+  await loadSources();
+  try { const r = await fetch(BASE + DATA + 'index.json'); if (!r.ok) throw 0; IDX = await r.json(); }
+  catch (e) { d3.select('#sub').html('data/index.json introuvable : lancer etape_3_web.py, ou passer ?base=&lt;dossier viz&gt;'); return; }
+  IDX.reglages.forEach(x => { x.r = x.r || 0; });
+  if (!regs().length) { d3.select('#sub').text('aucun réglage à décennies reliées : lancer l\'étape 12'); return; }
+  const ms = [...new Set(regs().map(x => x.m))].sort((a, b) => b - a), ts = [...new Set(regs().map(x => x.t))].sort((a, b) => b - a), rs = [...new Set(regs().map(x => x.r))].sort((a, b) => a - b);
+  const fix = () => { if (!reg()) { const o = regs().find(x => x.m === st.m && x.t === st.t) || regs().find(x => x.m === st.m) || regs()[0]; st.m = o.m; st.t = o.t; st.r = o.r; } };
+  d3.select('#segM').selectAll('button').data(ms).join('button').attr('data-v', d => d).text(d => d).on('click', (e, d) => { st.m = d; fix(); load(); });
+  d3.select('#segT').selectAll('button').data(ts).join('button').attr('data-v', d => d).text(d => d).on('click', (e, d) => { st.t = d; fix(); load(); });
+  d3.select('#segR').selectAll('button').data(rs).join('button').attr('data-v', d => d).text(d => 'r = ' + d).on('click', (e, d) => { st.r = d; fix(); load(); });
+  d3.selectAll('.tabs button').on('click', function(){ st.tab = this.dataset.v; render(); });
+  d3.selectAll('#segStat button').on('click', function(){ st.stat = this.dataset.v; st.nC = 60; render(); });
+  d3.selectAll('#selDec, #selDecB').on('change', function(){
+    st.dec = this.value;
+    const map = st.dec ? TO_DEC : TO_SIE, mapB = st.dec ? TO_DEC_B : TO_SIE_B;
+    if (map[st.sortC[0]]) st.sortC = [map[st.sortC[0]], st.sortC[1]];
+    if (mapB[st.sortB[0]]) st.sortB = [mapB[st.sortB[0]], st.sortB[1]];
+    render(); });
+  d3.selectAll('#segMin button').on('click', function(){ st.min = +this.dataset.v; render(); });
+  d3.selectAll('#segRen button').on('click', function(){ st.ren = this.dataset.v; render(); });
+  d3.selectAll('#segBu button').on('click', function(){ st.bu = this.dataset.v; st.nB = 100; render(); });
+  d3.select('#qCl').on('input', function(){ st.qc = this.value; render(); });
+  d3.select('#qBu').on('input', function(){ st.qb = this.value; render(); });
+  d3.select('#moreCl').on('click', () => { st.nC += 100; render(); });
+  d3.select('#moreBu').on('click', () => { st.nB += 200; render(); });
+  d3.select('#csvCl').on('click', () => csv(sortRows(filteredClusters(), st.sortC),
+    [['cluster', 'cluster'], ['hubs', 'hubs_recurrents'], ['premiere', 'premiere'], ['derniere', 'derniere'], ['nouveau', 'nouveau'], ['disparu', 'disparu'], ['intermittent', 'intermittent'],
+     ['n_decennies', 'n_decennies'], ['taille_max', 'taille_max'], ['tailles', 'tailles'], ['densite', 'densite'], ['delta_dens', 'delta_densite'], ['stabilite', 'stabilite'],
+     ['renouvellement_coeur', 'renouvellement_coeur'], ['renouvellement', 'renouvellement'], ['renouvellement_pondere', 'renouvellement_pondere']], `clusters_${reg().nom}.csv`));
+  d3.select('#csvBu').on('click', () => csv(R.bulles, [['bulle', 'bulle'], ['clusters', 'parcours'], ['n_changements', 'n_changements'], ['n_clusters_distincts', 'n_clusters_distincts'],
+     ['stabilite', 'stabilite'], ['cluster_principal', 'cluster_principal'], ['centralite', 'densite_centralite'], ['rang_moyen', 'rang_moyen'], ['hub_top3', 'hub_top3']], `bulles_${reg().nom}.csv`));
+  const def = regs().find(x => x.m === +Q.get('m') && x.t === +Q.get('t') && x.r === +Q.get('r')) || regs().find(x => x.m === 20 && x.t === 1 && x.r === 0.05) || regs()[0];
+  st.m = def.m; st.t = def.t; st.r = def.r;
+  if (Q.get('onglet') === 'bu') st.tab = 'bu';
+  load();
+})();
+</script>
+</body>
+</html>

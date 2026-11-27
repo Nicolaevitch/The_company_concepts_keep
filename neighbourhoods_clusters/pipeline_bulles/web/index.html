@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bulles et clusters</title>
+<style>
+  :root{
+    --ink-950:#1b1912; --ink-900:#242017; --ink-800:#332c1f;
+    --parchment:#e9e2d0; --parchment-dim:#a89f8a;
+    --gold:#c9a24b; --gold-dim:#8a7538; --rule:#4a4331;
+    --font-display:'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;
+    --font-mono:'IBM Plex Mono','SFMono-Regular',Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;background:var(--ink-950);color:var(--parchment);font-family:var(--font-mono);}
+  .wrap{max-width:1080px;margin:0 auto;padding:48px 24px 60px;}
+  h1{font-family:var(--font-display);font-weight:400;font-size:34px;margin:0;}
+  h1 i{color:var(--gold);}
+  .sub{font-size:11px;color:var(--parchment-dim);margin-top:8px;}
+  .steps{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:34px 0 30px;font-family:var(--font-display);font-size:19px;}
+  .steps span.s{border:1px solid var(--rule);padding:8px 14px;background:var(--ink-900);}
+  .steps span.a{color:var(--gold);}
+  .model{margin-top:22px;display:flex;align-items:center;gap:12px;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--parchment-dim);}
+  .model select{background:var(--ink-900);border:1px solid var(--gold-dim);color:var(--gold);font-family:var(--font-mono);font-size:12px;padding:7px 10px;outline:none;cursor:pointer;}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;}
+  a.card{display:block;text-decoration:none;color:inherit;background:var(--ink-900);border:1px solid var(--rule);padding:20px 20px 22px;transition:border-color .15s;}
+  a.card:hover{border-color:var(--gold);}
+  a.card h2{font-family:var(--font-display);font-weight:400;font-size:24px;margin:0 0 8px;color:var(--parchment);}
+  a.card:hover h2{color:var(--gold);}
+  a.card p{font-size:11px;line-height:1.65;color:var(--parchment-dim);margin:0;}
+  .go{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--gold);margin-top:14px;display:block;}
+  .note{font-size:11px;line-height:1.7;color:var(--parchment-dim);margin-top:30px;border-top:1px solid var(--rule);padding-top:18px;}
+  .note b{color:var(--parchment);font-weight:400;}
+  @media (max-width:860px){ .cards{grid-template-columns:1fr;} .wrap{padding:28px 16px 40px;} h1{font-size:27px;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Des mots aux <i>bulles</i>, des bulles aux <i>clusters</i></h1>
+  <div class="sub" id="sub">Le français du XVIIIe siècle, décennie par décennie (1700-1802)</div>
+
+  <div class="model"><span>Modèle</span><select id="selSrc"></select></div>
+  <div class="steps"><span class="s">mots</span><span class="a">→</span><span class="s">bulles</span><span class="a">→</span><span class="s">clusters</span></div>
+
+  <div class="cards">
+    <a class="card" href="graphe.html"><h2>Graphe</h2>
+      <p>La carte des clusters de bulles. Le curseur fait défiler les décennies ; en zoomant, les noms des bulles apparaissent. Une bulle ouvre sa fiche (ses 50 voisins colorés par stabilité), un cluster son évolution (hubs, vocabulaire qui entre et qui sort).</p>
+      <span class="go">ouvrir →</span></a>
+    <a class="card" href="resultats.html"><h2>Résultats</h2>
+      <p>Les tableaux des clusters et des bulles, triables par densité, stabilité et renouvellement, pour une décennie ou pour le siècle. Filtres : nouveaux clusters, clusters disparus, bulles qui changent de cluster. Recherche d'un mot.</p>
+      <span class="go">ouvrir →</span></a>
+    <a class="card" href="macro.html"><h2>Vue macro</h2>
+      <p>Les courbes du siècle : densité, stabilité et renouvellement des bulles, puis des clusters, décennie par décennie, avec tous les réglages en fond pour juger de la solidité d'une tendance.</p>
+      <span class="go">ouvrir →</span></a>
+  </div>
+
+  <div class="note">
+    <b>Modèles</b> : Word2Vec et quatre BERT (CamemBERT, D'AlemBERT, FlauBERT, BERT Europeana), tous entraînés ou fine-tunés sur le même corpus harmonisé en tokens et en genres (jeu B). Chaque modèle a ses propres résultats : on les compare en passant de l'un à l'autre, sans jamais les mélanger.
+    <b>Bulle</b> : un mot central et ses 50 plus proches voisins dans le modèle d'une décennie (sans alignement entre décennies).
+    <b>Cluster</b> : un groupe de bulles qui partagent leurs voisins, trouvé par une marche aléatoire (Infomap) ; avec des décennies reliées, un cluster garde son numéro sur le siècle.
+    <b>Densité</b> : à quel point un ensemble est resserré. <b>Stabilité</b> : ce qui reste d'une décennie à l'autre. <b>Renouvellement</b> : ce qui change depuis la décennie précédente.
+  </div>
+</div>
+<script>
+// modèle choisi : les trois pages s'ouvrent sur ses données
+(async () => {
+  const Q = new URLSearchParams(location.search);
+  let S = [];
+  try { S = await (await fetch('data/sources.json')).json(); } catch (e) {}
+  const sel = document.getElementById('selSrc');
+  if (!S.length) { document.getElementById('sub').textContent = 'aucune donnée : lancer etape_3_web.py'; return; }
+  sel.innerHTML = S.map(x => `<option value="${x.id}">${x.libelle}</option>`).join('');
+  sel.value = (S.find(x => x.id === Q.get('src')) || S[0]).id;
+  const show = async () => {
+    document.querySelectorAll('a.card').forEach(a => a.href = a.getAttribute('href').split('?')[0] + '?src=' + sel.value);
+    history.replaceState(null, '', '?src=' + sel.value);
+    try {
+      const I = await (await fetch(`data/${sel.value}/index.json`)).json(), n = I.reglages.length;
+      document.getElementById('sub').textContent = `Le français du XVIIIe siècle, décennie par décennie (${I.periods[0].slice(0, 4)}-${I.periods[I.periods.length - 1].slice(5)}) · ${S.length} modèle${S.length > 1 ? 's' : ''} disponible${S.length > 1 ? 's' : ''} · ${I.source} : ${n} réglage${n > 1 ? 's' : ''} de clusters`;
+    } catch (e) {}
+  };
+  sel.onchange = show; show();
+})();
+</script>
+</body>
+</html>

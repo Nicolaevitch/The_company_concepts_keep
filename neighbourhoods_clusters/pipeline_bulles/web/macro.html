@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vue macro</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+  :root{
+    --ink-950:#1b1912; --ink-900:#242017; --ink-800:#332c1f;
+    --parchment:#e9e2d0; --parchment-dim:#a89f8a;
+    --gold:#c9a24b; --gold-dim:#8a7538; --rule:#4a4331;
+    --font-display:'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;
+    --font-mono:'IBM Plex Mono','SFMono-Regular',Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;background:var(--ink-950);color:var(--parchment);font-family:var(--font-mono);}
+  .wrap{max-width:1320px;margin:0 auto;padding:22px 24px 40px;}
+  h1{font-family:var(--font-display);font-weight:400;font-size:24px;margin:0;}
+  h1 i{color:var(--gold);}
+  .sub{font-size:10.5px;color:var(--parchment-dim);margin-top:5px;}
+  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;}
+  a.nav{color:var(--parchment-dim);font-size:10.5px;text-decoration:none;border:1px solid var(--rule);padding:7px 11px;text-transform:uppercase;letter-spacing:.04em;}
+  a.nav:hover{color:var(--gold);border-color:var(--gold-dim);}
+
+  .panel{position:sticky;top:0;z-index:20;background:rgba(27,25,18,.97);border-bottom:1px solid var(--rule);padding:12px 0 10px;margin-top:14px;display:flex;flex-direction:column;gap:8px;}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+  .lbl{font-size:10px;color:var(--parchment-dim);letter-spacing:.05em;text-transform:uppercase;min-width:150px;}
+  .mods{display:flex;gap:6px;flex-wrap:wrap;}
+  .mod{display:flex;align-items:center;gap:7px;border:1px solid var(--rule);background:var(--ink-900);padding:5px 10px;font-size:11px;cursor:pointer;user-select:none;color:var(--parchment-dim);}
+  .mod .sw{width:16px;height:3px;background:var(--c);}
+  .mod.on{color:var(--parchment);border-color:var(--c);}
+  .mod:not(.on) .sw{opacity:.25;}
+  .mod[aria-disabled="true"]{opacity:.35;cursor:default;}
+  .seg{display:flex;flex-wrap:wrap;}
+  .seg button{background:var(--ink-900);border:1px solid var(--rule);color:var(--parchment-dim);font-family:var(--font-mono);font-size:10.5px;padding:6px 9px;cursor:pointer;white-space:nowrap;margin:0 -1px -1px 0;}
+  .seg button:hover{color:var(--parchment);}
+  .seg button.on{color:var(--gold);border-color:var(--gold-dim);background:var(--ink-800);position:relative;}
+  .seg button[disabled]{opacity:.3;cursor:default;}
+  .small{font-size:10px;color:var(--parchment-dim);}
+  details.more summary{cursor:pointer;font-size:10px;color:var(--parchment-dim);letter-spacing:.05em;text-transform:uppercase;list-style:none;}
+  details.more summary::before{content:'▸ ';}
+  details.more[open] summary::before{content:'▾ ';}
+  details.more .inner{display:flex;flex-direction:column;gap:7px;margin-top:8px;}
+
+  h2.sec{font-family:var(--font-display);font-weight:400;font-size:20px;margin:24px 0 2px;color:var(--gold);}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:12px;}
+  .grid.g4{grid-template-columns:repeat(4,1fr);}
+  @media (max-width:1250px){ .grid.g4{grid-template-columns:1fr 1fr;} }
+  @media (max-width:1000px){ .grid{grid-template-columns:1fr;} .grid.g4{grid-template-columns:1fr;} .lbl{min-width:0;width:100%;} .wrap{padding:16px;} }
+  .card{background:var(--ink-900);border:1px solid var(--rule);padding:12px 14px 8px;min-width:0;}
+  .card .head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
+  .card h3{font-family:var(--font-display);font-weight:400;font-size:17px;margin:0;}
+  .card .def{font-size:10px;color:var(--parchment-dim);line-height:1.5;margin:3px 0 4px;min-height:30px;}
+  .zoom{background:none;border:1px solid var(--rule);color:var(--parchment-dim);font-family:var(--font-mono);font-size:11px;padding:3px 7px;cursor:pointer;}
+  .zoom:hover{color:var(--gold);border-color:var(--gold-dim);}
+  svg{display:block;width:100%;height:auto;overflow:visible;}
+  svg text{font-family:var(--font-mono);font-size:9.5px;fill:var(--parchment-dim);}
+  .note{color:var(--parchment-dim);font-size:10.5px;line-height:1.6;}
+  #tip{position:fixed;z-index:60;pointer-events:none;background:var(--ink-900);border:1px solid var(--gold-dim);padding:8px 10px;font-size:10.5px;color:var(--parchment-dim);line-height:1.6;display:none;min-width:220px;}
+  #tip .t{color:var(--parchment);font-family:var(--font-display);font-style:italic;font-size:14px;margin-bottom:3px;}
+  #tip .r{display:flex;gap:8px;align-items:center;}
+  #tip .r .sw{width:12px;height:3px;background:var(--c);flex-shrink:0;}
+  #tip .r .n{flex:1;}
+  #tip .r b{color:var(--parchment);font-weight:400;}
+
+  #modal{position:fixed;inset:0;z-index:50;background:var(--ink-950);display:none;flex-direction:column;padding:18px 24px 14px;}
+  #modal.open{display:flex;}
+  #modal .mh{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;}
+  #modal h3{font-family:var(--font-display);font-weight:400;font-size:24px;margin:0;}
+  #modal .def{font-size:11px;color:var(--parchment-dim);margin-top:4px;line-height:1.5;max-width:900px;}
+  #modal .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:11px;color:var(--parchment-dim);}
+  #modal .legend span{display:flex;align-items:center;gap:6px;}
+  #modal .legend i{display:inline-block;width:18px;height:3px;background:var(--c);}
+  #modal .legend i.d{background:repeating-linear-gradient(90deg,var(--c) 0 4px,transparent 4px 7px);}
+  #mBody{flex:1;min-height:0;margin-top:10px;}
+  #mBody svg text{font-size:12px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Vue macro : <i>les cinq modèles</i></h1>
+      <div class="sub" id="sub">chargement…</div>
+    </div>
+    <div style="display:flex;gap:6px"><a class="nav rg" href="graphe.html">Graphe</a><a class="nav rg" href="resultats.html">Résultats</a><a class="nav" href="index.html">Accueil</a></div>
+  </div>
+
+  <div class="panel">
+    <div class="bar"><span class="lbl">Modèles</span><div class="mods" id="mods"></div></div>
+    <div class="bar"><span class="lbl">Échelle</span>
+      <div class="seg" id="segEch"><button data-v="ecart" class="on">écart à la moyenne du siècle (%)</button><button data-v="brut">valeurs brutes</button></div>
+      <span class="small" id="echNote"></span></div>
+    <div class="bar"><span class="lbl">Sans 1789-1802</span>
+      <div class="seg" id="segSans"><button data-v="0" class="on">masqué</button><button data-v="1">en pointillés</button></div>
+      <span class="small">même modèle, analyse refaite sur 9 décennies (contrôle de l'effet de bord)</span></div>
+    <details class="more"><summary>Réglage des clusters</summary><div class="inner">
+      <div class="bar"><span class="lbl">Membres reliés</span><div class="seg" id="segM"></div></div>
+      <div class="bar"><span class="lbl">Temps de Markov</span><div class="seg" id="segT"></div></div>
+      <div class="bar"><span class="lbl">Lien entre décennies</span><div class="seg" id="segR"></div></div>
+      <div class="bar"><span class="lbl">Renouvellement</span><div class="seg" id="segRen"><button data-v="renc" class="on">cœur du vocabulaire</button><button data-v="ren">tous les mots</button><button data-v="renw">pondéré par les bulles</button></div></div>
+    </div></details>
+  </div>
+
+  <h2 class="sec">Les bulles</h2>
+  <p class="note">Moyennes sur toutes les bulles de chaque modèle (étape 1), indépendantes des réglages des clusters.</p>
+  <div class="grid" id="gB"></div>
+
+  <h2 class="sec">Les clusters</h2>
+  <p class="note" id="regNote"></p>
+  <div class="grid g4" id="gC"></div>
+
+  <div class="card" style="margin-top:22px">
+    <h3>À lire avec prudence</h3>
+    <p class="note">Les niveaux diffèrent fortement entre Word2Vec (entraîné à partir de zéro à chaque décennie) et les modèles BERT (tous partis d'un même modèle pré-entraîné) : l'échelle « écart à la moyenne du siècle » met chaque courbe à la même échelle pour comparer leurs formes. Un écart de quelques pour cent reste petit en valeur : le survol donne toujours les valeurs brutes.</p>
+    <p class="note">La stabilité des bulles se mesure sur tout le siècle : elle est mécaniquement plus basse aux décennies extrêmes. Les pointillés « sans 1789-1802 » montrent ce que devient 1780-1789 quand elle devient la dernière décennie. Les indicateurs des clusters portent sur les clusters d'au moins 3 bulles ; stabilité, renouvellement, naissances et disparitions n'existent qu'avec des décennies reliées (r > 0).</p>
+  </div>
+</div>
+
+<div id="modal">
+  <div class="mh">
+    <div><h3 id="mTitle"></h3><div class="def" id="mDef"></div><div class="legend" id="mLeg"></div></div>
+    <button class="zoom" id="mClose" title="Échap">✕ Fermer</button>
+  </div>
+  <div id="mBody"></div>
+</div>
+<div id="tip"></div>
+
+<script>
+const Q = new URLSearchParams(location.search);
+const BASE = (Q.get('base') || '.').replace(/\/$/, '') + '/';
+const ORDER = ['word2vec', 'camembert-base', 'dalembert', 'flaubert-base-cased', 'bert-europeana'];
+const COL = {'word2vec': '#c9a24b', 'camembert-base': '#6fa8dc', 'dalembert': '#5fae6a', 'flaubert-base-cased': '#d1605e', 'bert-europeana': '#b38ad9'};
+const SUFX = '_B_s1_k50';
+const tip = d3.select('#tip');
+
+const st = {
+  on: new Set((Q.get('mods') || '').split(',').filter(Boolean)),
+  ech: Q.get('echelle') === 'brut' ? 'brut' : 'ecart',
+  sans: Q.get('sans') === '1',
+  reg: Q.get('reg') || null,
+  ren: ['renc', 'ren', 'renw'].includes(Q.get('ren')) ? Q.get('ren') : 'renc',
+};
+let MODS = [], P = [];           // MODS : {modele, libelle, col, M (macro), S (macro sans 1789 ou null)}
+
+// indicateurs : niveau b (bulles) / c (clusters), clé, format
+const CHARTS = [
+  {id: 'bDens', niv: 'b', key: 'densite', titre: 'Densité', fmt: 'd3',
+   def: "Part des 50 voisins de chaque membre d'une bulle qui sont aussi dans la bulle."},
+  {id: 'bStab', niv: 'b', key: 'stabilite', titre: 'Stabilité', fmt: 'pct',
+   def: "Nombre moyen de décennies (sur 10) où les voisins d'une bulle y sont présents."},
+  {id: 'bRen', niv: 'b', key: 'renouvellement', titre: 'Renouvellement', fmt: 'pct',
+   def: "Part des voisins d'une bulle qui changent depuis la décennie précédente (1 − Jaccard)."},
+  {id: 'cDens', niv: 'c', key: 'dens', titre: 'Densité', fmt: 'd3',
+   def: "Centralité moyenne des bulles : part des liens de leurs mots qui restent dans le cluster."},
+  {id: 'cStab', niv: 'c', key: 'stab', titre: 'Stabilité', fmt: 'pct',
+   def: "Part des bulles de la décennie précédente restées dans le même cluster."},
+  {id: 'cRen', niv: 'c', key: 'REN', titre: 'Renouvellement', fmt: 'pct',
+   def: "Part du vocabulaire des clusters renouvelée depuis la décennie précédente."},
+  {id: 'cND', niv: 'c', key: 'ND', titre: 'Naissances + disparitions', fmt: 'int',
+   def: "Nombre de clusters qui apparaissent ou disparaissent depuis la décennie précédente."},
+];
+
+const fmtRaw = (v, f) => v == null ? '–' : f === 'pct' ? (100 * v).toFixed(1) + ' %' : f === 'int' ? Math.round(v) : v.toFixed(3);
+const fmtEc = v => v == null ? '–' : (v > 0 ? '+' : '') + v.toFixed(1) + ' %';
+
+function regOf(M){ return M && (M.reglages.find(r => r.nom === st.reg) || null); }
+function rawSeries(M, c){                       // valeurs alignées sur les périodes de M
+  if (!M) return null;
+  if (c.niv === 'b') return M.bulles[c.key] || null;
+  const R = regOf(M); if (!R) return null;
+  if (c.key === 'REN') return R[st.ren];
+  if (c.key === 'ND') return R.nais.map((n, i) => n == null && R.disp[i] == null ? null : (n || 0) + (R.disp[i] || 0));
+  return R[c.key];
+}
+function aligned(M, vals){                      // sur les périodes P du site
+  if (!vals) return P.map(() => null);
+  const idx = new Map(M.periods.map((p, i) => [p, i]));
+  return P.map(p => idx.has(p) ? vals[idx.get(p)] : null);
+}
+function seriesFor(c){                           // les courbes à dessiner pour un graphique
+  const out = [];
+  MODS.filter(o => st.on.has(o.modele)).forEach(o => {
+    const raw = aligned(o.M, rawSeries(o.M, c));
+    const ok = raw.filter(v => v != null), mean = ok.length ? d3.mean(ok) : null;
+    const ec = v => v == null || !mean ? null : 100 * (v / mean - 1);
+    out.push({o, raw, val: st.ech === 'ecart' ? raw.map(ec) : raw, dash: false, label: o.libelle});
+    if (st.sans && o.S) {
+      const r2 = aligned(o.S, rawSeries(o.S, c));      // même base de comparaison que la courbe complète
+      if (r2.some(v => v != null)) out.push({o, raw: r2, val: st.ech === 'ecart' ? r2.map(ec) : r2, dash: true, label: o.libelle + ' (sans 1789-1802)'});
+    }
+  });
+  return out;
+}
+
+function draw(el, c, W, H, big){
+  const box = d3.select(el); box.selectAll('*').remove();
+  const S = seriesFor(c);
+  const m = big ? {l: 70, r: 24, t: 14, b: 34} : {l: 50, r: 12, t: 10, b: 24};
+  const svg = box.append('svg').attr('viewBox', `0 0 ${W} ${H}`);
+  if (!S.length || S.every(s => s.val.every(v => v == null))) {
+    svg.append('text').attr('x', W / 2).attr('y', H / 2).attr('text-anchor', 'middle')
+      .text(c.niv === 'c' && st.reg && /_r0$/.test(st.reg) && c.key !== 'dens' ? 'pas de valeur sans décennies reliées (r = 0)' : 'aucune donnée');
+    return;
+  }
+  const x = d3.scalePoint().domain(d3.range(P.length)).range([m.l, W - m.r]).padding(0.25);
+  const all = S.flatMap(s => s.val).filter(v => v != null);
+  let lo = d3.min(all), hi = d3.max(all);
+  if (st.ech === 'ecart') { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  const pad = (hi - lo) * 0.1 || Math.abs(hi) * 0.05 || 1;
+  const y = d3.scaleLinear().domain([lo - pad, hi + pad]).nice(5).range([H - m.b, m.t]);
+  const tf = st.ech === 'ecart' ? (v => (v > 0 ? '+' : '') + v + ' %') : c.fmt === 'pct' ? (v => Math.round(100 * v) + ' %') : c.fmt === 'int' ? d3.format('d') : d3.format('.3f');
+  svg.append('g').selectAll('line').data(y.ticks(5)).join('line').attr('x1', m.l).attr('x2', W - m.r)
+    .attr('y1', d => y(d)).attr('y2', d => y(d)).attr('stroke', d => st.ech === 'ecart' && d === 0 ? '#6b6249' : '#332c1f');
+  svg.append('g').selectAll('text').data(y.ticks(5)).join('text').attr('x', m.l - 6).attr('y', d => y(d) + 3).attr('text-anchor', 'end').text(tf);
+  const step = big || W > 420 ? 1 : 2;
+  svg.append('g').selectAll('text').data(P).join('text').attr('x', (d, i) => x(i)).attr('y', H - m.b + (big ? 20 : 15))
+    .attr('text-anchor', 'middle').text((d, i) => i % step ? '' : d.slice(0, 4));
+  const ln = d3.line().defined(d => d[1] != null).x(d => x(d[0])).y(d => y(d[1]));
+  const g = svg.append('g');
+  S.forEach(s => {
+    g.append('path').attr('d', ln(s.val.map((v, i) => [i, v]))).attr('fill', 'none').attr('stroke', s.o.col)
+      .attr('stroke-width', big ? 2.4 : 1.8).attr('stroke-dasharray', s.dash ? '5 4' : null).attr('opacity', s.dash ? .8 : 1);
+    if (!s.dash) g.append('g').selectAll('circle').data(s.val.map((v, i) => [i, v]).filter(d => d[1] != null)).join('circle')
+      .attr('cx', d => x(d[0])).attr('cy', d => y(d[1])).attr('r', big ? 3.6 : 2.6).attr('fill', s.o.col);
+  });
+  // survol : une décennie, toutes les courbes
+  const guide = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).attr('stroke', '#a89f8a').attr('stroke-dasharray', '2 3').style('display', 'none');
+  svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+    .on('mousemove', e => {
+      const [mx] = d3.pointer(e), i = d3.minIndex(P, (d, k) => Math.abs(x(k) - mx));
+      guide.attr('x1', x(i)).attr('x2', x(i)).style('display', null);
+      const rows = S.map(s => ({s, v: s.val[i], r: s.raw[i]})).filter(d => d.r != null).sort((a, b) => b.v - a.v);
+      tip.html(`<div class="t">${c.niv === 'b' ? 'Bulles' : 'Clusters'} · ${c.titre} · ${P[i]}</div>` + rows.map(d =>
+        `<div class="r" style="--c:${d.s.o.col}"><span class="sw" style="${d.s.dash ? 'opacity:.5' : ''}"></span><span class="n">${d.s.label}</span><b>${fmtRaw(d.r, c.fmt)}</b>${st.ech === 'ecart' ? `<span>${fmtEc(d.v)}</span>` : ''}</div>`).join('') || 'aucune valeur')
+        .style('display', 'block').style('left', Math.min(e.clientX + 16, innerWidth - 300) + 'px').style('top', Math.min(e.clientY + 14, innerHeight - 40 - 22 * rows.length) + 'px');
+    })
+    .on('mouseleave', () => { guide.style('display', 'none'); tip.style('display', 'none'); });
+}
+
+function cards(){
+  const mk = (gid, niv) => d3.select(gid).selectAll('div.card').data(CHARTS.filter(c => c.niv === niv), c => c.id).join(enter => {
+    const d = enter.append('div').attr('class', 'card');
+    const h = d.append('div').attr('class', 'head'); h.append('h3').text(c => c.titre);
+    h.append('button').attr('class', 'zoom').attr('title', 'afficher en grand').text('⤢').on('click', (e, c) => openModal(c));
+    d.append('p').attr('class', 'def').text(c => c.def);
+    d.append('div').attr('class', 'plot').attr('id', c => c.id);
+    return d;
+  });
+  mk('#gB', 'b'); mk('#gC', 'c');
+}
+function render(){
+  CHARTS.forEach(c => { const el = document.getElementById(c.id); if (el) draw(el, c, Math.max(280, el.clientWidth), 220, false); });
+  if (MODAL) renderModal();
+  const R = MODS.length && regOf(MODS[0].M);
+  d3.select('#regNote').text(R ? `Réglage : ${R.m} membres reliés, temps de Markov ${R.t}, ${R.r ? 'décennies reliées (r = ' + R.r + ')' : 'décennies découpées seules'} — clusters d'au moins 3 bulles, moyennes pondérées par leur taille.` : '');
+  d3.select('#echNote').text(st.ech === 'ecart' ? 'chaque courbe rapportée à sa propre moyenne sur le siècle' : 'les niveaux de Word2Vec et des BERT ne se comparent pas directement');
+  syncURL();
+}
+
+// ---------------------------------------------------------------- grand format
+let MODAL = null;
+function openModal(c){ MODAL = c; d3.select('#modal').classed('open', true); renderModal(); }
+function closeModal(){ MODAL = null; d3.select('#modal').classed('open', false); tip.style('display', 'none'); }
+function renderModal(){
+  const c = MODAL, body = document.getElementById('mBody');
+  d3.select('#mTitle').text(`${c.niv === 'b' ? 'Bulles' : 'Clusters'} · ${c.titre}`);
+  d3.select('#mDef').text(c.def + (st.ech === 'ecart' ? ' Échelle : écart de chaque modèle à sa moyenne sur le siècle.' : ''));
+  d3.select('#mLeg').html(seriesFor(c).map(s => `<span style="--c:${s.o.col}"><i class="${s.dash ? 'd' : ''}"></i>${s.label}</span>`).join(''));
+  draw(body, c, Math.max(400, body.clientWidth), Math.max(260, body.clientHeight - 6), true);
+}
+d3.select('#mClose').on('click', closeModal);
+addEventListener('keydown', e => { if (e.key === 'Escape' && MODAL) closeModal(); });
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(render, 120); });
+
+// ---------------------------------------------------------------- réglages et URL
+function segs(){
+  const regs = MODS.length ? MODS[0].M.reglages : [];
+  const R = regs.find(r => r.nom === st.reg) || regs.find(r => r.nom === 'm10_t1_r0.05') || regs[0];
+  if (!R) return;
+  st.reg = R.nom;
+  const fill = (id, key, vals, lab) => {
+    const S = d3.select(id); S.selectAll('button').data(vals).join('button').text(lab).classed('on', v => v === R[key])
+      .on('click', (e, v) => { const want = {m: R.m, t: R.t, r: R.r, [key]: v};
+        const n = regs.find(o => o.m === want.m && o.t === want.t && o.r === want.r); if (n) { st.reg = n.nom; segs(); render(); } });
+  };
+  const u = k => [...new Set(regs.map(r => r[k]))].sort((a, b) => k === 't' ? b - a : k === 'm' ? b - a : a - b);
+  fill('#segM', 'm', u('m'), v => v + ' membres');
+  fill('#segT', 't', u('t'), v => 't = ' + v);
+  fill('#segR', 'r', u('r'), v => v ? 'r = ' + v : 'décennies seules');
+  d3.selectAll('#segRen button').classed('on', function(){ return this.dataset.v === st.ren; });
+}
+function syncURL(){
+  const u = new URLSearchParams();
+  if (MODS.length && st.on.size !== MODS.length) u.set('mods', [...st.on].join(','));
+  if (st.ech === 'brut') u.set('echelle', 'brut');
+  if (st.sans) u.set('sans', '1');
+  if (st.reg && st.reg !== 'm10_t1_r0.05') u.set('reg', st.reg);
+  if (st.ren !== 'renc') u.set('ren', st.ren);
+  if (Q.get('base')) u.set('base', Q.get('base'));
+  history.replaceState(null, '', u.toString() ? '?' + u : location.pathname);
+}
+function modsBar(){
+  d3.select('#mods').selectAll('.mod').data(MODS, o => o.modele).join(enter => {
+    const d = enter.append('div').attr('class', 'mod').style('--c', o => o.col);
+    d.append('span').attr('class', 'sw'); d.append('span').text(o => o.libelle);
+    return d;
+  }).classed('on', o => st.on.has(o.modele)).on('click', (e, o) => {
+    if (st.on.has(o.modele)) st.on.delete(o.modele); else st.on.add(o.modele);
+    modsBar(); render();
+  });
+}
+d3.selectAll('#segEch button').on('click', function(){ st.ech = this.dataset.v; d3.selectAll('#segEch button').classed('on', function(){ return this.dataset.v === st.ech; }); render(); });
+d3.selectAll('#segSans button').on('click', function(){ st.sans = this.dataset.v === '1'; d3.selectAll('#segSans button').classed('on', function(){ return this.dataset.v === (st.sans ? '1' : '0'); }); render(); });
+d3.selectAll('#segRen button').on('click', function(){ st.ren = this.dataset.v; segs(); render(); });
+
+// ---------------------------------------------------------------- chargement
+(async function init(){
+  let S = [];
+  try { const r = await fetch(BASE + 'data/sources.json'); S = r.ok ? await r.json() : []; } catch (e) {}
+  const get = async id => { try { const r = await fetch(BASE + 'data/' + id + '/macro.json'); return r.ok ? await r.json() : null; } catch (e) { return null; } };
+  const ids = new Set(S.map(s => s.id));
+  const load = await Promise.all(ORDER.map(async m => {
+    const id = m + SUFX; if (!ids.has(id)) return null;
+    const [M, Sx] = await Promise.all([get(id), ids.has(id + '_sans1789') ? get(id + '_sans1789') : null]);
+    if (!M) return null;
+    return {modele: m, libelle: M.source || S.find(s => s.id === id).libelle, col: COL[m], M, S: Sx};
+  }));
+  MODS = load.filter(Boolean);
+  if (!MODS.length) { d3.select('#sub').html('aucune donnée : lancer etape_3_web.py (sources du jeu B, sous-corpus 1, bulles de 50)'); return; }
+  P = MODS.reduce((a, o) => o.M.periods.length > a.length ? o.M.periods : a, []);
+  if (!st.on.size || ![...st.on].some(m => MODS.some(o => o.modele === m))) st.on = new Set(MODS.map(o => o.modele));
+  const nS = MODS.filter(o => o.S).length;
+  d3.select('#sub').text(`${MODS.length} modèle${MODS.length > 1 ? 's' : ''} · ${P[0].slice(0, 4)}-${P[P.length - 1].slice(5)} · ${nS ? nS + ' avec la variante sans 1789-1802' : 'variante sans 1789-1802 absente (etape_1 à 3 avec --exclure 1789-1802)'}`);
+  if (!nS) d3.selectAll('#segSans button').attr('disabled', true);
+  d3.selectAll('#segEch button').classed('on', function(){ return this.dataset.v === st.ech; });
+  d3.selectAll('#segSans button').classed('on', function(){ return this.dataset.v === (st.sans ? '1' : '0'); });
+  modsBar(); segs(); cards(); render();
+})();
+</script>
+</body>
+</html>
